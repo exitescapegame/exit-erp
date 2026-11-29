@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#08090b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,7 +16,8 @@
 <style>
 :root{--bg:#08090b;--s1:#121418;--s2:#1a1d22;--line:#262a31;--text:#eef0f2;--mute:#8b939e;--gold:#c9a54e;--gold2:#e2c178;--ok:#3ecf8e;--bad:#ef5b5b;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input{-webkit-user-select:text;user-select:text}
 body{background:radial-gradient(1200px 600px at 50% -10%,rgba(201,165,78,.10),transparent 60%),var(--bg)}
 .hide{display:none!important}
 button{font:inherit;cursor:pointer;border:0;border-radius:14px;padding:16px 20px;font-size:18px;font-weight:600;color:#17130a;background:var(--gold);transition:transform .1s,filter .15s}
@@ -171,7 +172,7 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t26';
+var VERSAO_ARQ='t27';
 // atualização automática: quando uma versão nova é publicada, a tela se atualiza sozinha (sem ninguém precisar recarregar)
 var _esperandoAtualizar=false;
 function checarVersao(atual,podeAgora){if(_esperandoAtualizar)return;try{fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(h){var m=h&&h.match(/VERSAO_ARQ='([a-z]\d+)'/);if(m&&m[1]!==atual&&!_esperandoAtualizar){_esperandoAtualizar=true;var tenta=function(){if(podeAgora())location.replace(location.pathname+'?v='+m[1]);else setTimeout(tenta,30000)};tenta()}},function(){})}catch(e){}}
@@ -431,19 +432,6 @@ function draw(){var r=rem();$('timer').textContent=fmt(r);$('timer').className='
 
 /* ---------- janelas ---------- */
 function fecharOv(){ovAberto=null;show('ov',false);$('ovb').querySelectorAll('video').forEach(function(v){v.pause()});$('ovb').innerHTML=''}
-function ytEmbed(u){var m=String(u||'').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{6,})/);return m?'https://www.youtube.com/embed/'+m[1]+'?rel=0&playsinline=1':null}
-function abrirCadeados(){
-  $('ovb').dataset.n='';ovAberto='cad';$('ovt').textContent='Como abrir cadeados';var b=$('ovb');b.innerHTML='';
-    tut.forEach(function(x){
-    var it=el('div','it');if(x.titulo)it.appendChild(el('h3',null,x.titulo));
-    if(x.tipo==='foto'&&x.url){var im=el('img');im.src=x.url;im.alt=x.titulo||'Foto';it.appendChild(im)}
-    if(x.tipo==='video'&&x.url){var y=ytEmbed(x.url);if(y){var fr=el('iframe');fr.src=y;fr.allow='autoplay; encrypted-media; fullscreen';fr.allowFullscreen=true;it.appendChild(fr)}else{var v=el('video');v.src=x.url;v.controls=true;v.playsInline=true;v.preload='metadata';it.appendChild(v)}}
-    if(x.texto)it.appendChild(el('p',null,x.texto));
-    b.appendChild(it)});
-  // guia só aparece se o arquivo existir no site (evita a tela de erro 404)
-  try{fetch('guia-cadeados.html',{method:'HEAD',cache:'no-store'}).then(function(r){if(r.ok&&ovAberto==='cad'&&$('ovb')===b){var gf=el('iframe','guia');gf.src='guia-cadeados.html';gf.title='Como abrir os cadeados';b.appendChild(gf)}else if(ovAberto==='cad'&&$('ovb')===b&&!b.children.length){b.appendChild(el('p',null,'Precisa de ajuda com algum cadeado? Chame o game master.'))}},function(){})}catch(e){}
-  show('ov',true);
-}
 function abrirDicas(){
   ovAberto='dicas';$('ovt').textContent='Dicas utilizadas ('+lib.length+')';var b=$('ovb');b.innerHTML='';b.dataset.n=String(lib.length);
   if(!lib.length)b.appendChild(el('p','mute','Nenhuma dica foi usada ainda.'));
@@ -506,9 +494,8 @@ function render(){
       bl.appendChild(row)});
     pintaBaloes();
   }
-  // 1. Como abrir cadeados
+  // 1. Iniciar jogo
   if(st==='aguardando'&&sala.inicio_tablet!==false){var g=el('button','tb go');g.innerHTML='<span>▶ Iniciar jogo</span>';g.onclick=confirmarInicio;dock.appendChild(g)}
-  if(st!=='aguardando'&&sala.tutorial_ativo!==false){var c=el('button','tb');c.innerHTML=SV.lock+'<span>Como abrir cadeados<small>Em dúvida? Toque aqui</small></span>';c.onclick=abrirCadeados;dock.appendChild(c)}
   if(st!=='aguardando'){
     // 2. Chamar operador
     var chamado=ajudaAte&&Date.now()<ajudaAte;
@@ -518,6 +505,20 @@ function render(){
   }
   draw()
 }
+// TELA PRESA NO PAINEL DE DICAS (t27): o jogador não sai do tablet da sala
+(function(){
+  // botão/gesto de voltar do Android: sempre devolve para esta tela
+  try{history.pushState({exit:1},'',location.href);window.addEventListener('popstate',function(){try{history.pushState({exit:1},'',location.href)}catch(e){}})}catch(e){}
+  // sem menu de toque longo, sem arrastar, sem zoom de pinça
+  ['contextmenu','dragstart','selectstart','gesturestart','gesturechange'].forEach(function(ev){document.addEventListener(ev,function(e){if(e.target&&e.target.tagName==='INPUT')return;e.preventDefault()},{passive:false})});
+  document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+  document.addEventListener('dblclick',function(e){e.preventDefault()},{passive:false});
+  // teclas de recarregar/fechar/voltar (teclado conectado)
+  document.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(k==='f5'||k==='browserback'||(e.altKey&&(k==='arrowleft'||k==='f4'))||((e.ctrlKey||e.metaKey)&&(k==='r'||k==='w'||k==='l'||k==='t'||k==='n')))e.preventDefault()},{capture:true});
+  // se sair da tela cheia (puxando a barra do sistema), volta para tela cheia no próximo toque
+  var tc=function(){try{var de=document.documentElement;if(!document.fullscreenElement&&!document.webkitFullscreenElement){if(de.requestFullscreen)de.requestFullscreen({navigationUI:'hide'}).catch(function(){});else if(de.webkitRequestFullscreen)de.webkitRequestFullscreen()}}catch(e){}};
+  ['pointerup','touchend','click'].forEach(function(ev){document.addEventListener(ev,tc,{capture:true,passive:true})});
+})();
 start();
 </script>
 </body>

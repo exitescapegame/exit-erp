@@ -172,7 +172,9 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t29';
+var VERSAO_ARQ='t30';
+// t30: susto, vitória, derrota, efeito, vídeo ou recado de voz calam o som ambiente só enquanto tocam; depois ele volta sozinho.
+//      Recado de voz toca no volume máximo, com reforço.
 // t29: recado de voz do game master (arquivo voz-*.wav): toca por cima e abaixa o som ambiente enquanto fala
 // t28: som longo (2 min ou mais = som ambiente) repete sozinho até o jogo acabar; sons curtos tocam uma vez só
 // atualização automática: quando uma versão nova é publicada, a tela se atualiza sozinha (sem ninguém precisar recarregar)
@@ -339,7 +341,13 @@ async function boot(salaId){
 }
 var SONS=[];
 function volume(){var v=sala&&sala.volume_som!=null?+sala.volume_som:100;return Math.max(0,Math.min(100,v))/100}
-function aplicarVolume(){var v=volume(),amb=VOZ_ON>0?v*0.25:v;SONS.forEach(function(a){try{a.volume=a._voz?v:amb}catch(e){}});if(VID)try{VID.v.volume=amb}catch(e){}}
+function aplicarVolume(){var v=volume();SONS.forEach(function(a){try{a.volume=a._voz?1:v}catch(e){}});if(VID)try{VID.v.volume=v}catch(e){}}
+// t30: enquanto um efeito toca (som curto, vídeo ou recado de voz), o som ambiente fica calado; quando acaba, volta de onde parou
+function efeitoAtivo(){if(VID)return true;var agora=Date.now(),pausado=ses&&ses.status==='pausada';return SONS.some(function(a){if(a._amb||a.ended||a.error)return false;var idade=agora-(a._t||0);if(a.readyState<3&&idade>15000)return false;if(a.paused&&!pausado&&idade>10000)return false;return true})}
+function atualizarAmbiente(){try{var calar=efeitoAtivo(),pode=somAtivo&&ses&&ses.status==='em_jogo';SONS.forEach(function(a){if(!a._amb)return;if(calar){if(!a.paused){try{a.pause()}catch(e){}}a._calado=1}else if(a._calado&&pode){a._calado=0;try{var pr=a.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}})}catch(e){}}
+setInterval(atualizarAmbiente,1000);
+// recado de voz mais alto: ganho + compressor (não distorce). Só se o áudio do tablet estiver ativo; senão toca normal no volume máximo
+function reforcarVoz(a){try{if(!actx||actx.state!=='running')return;var s=actx.createMediaElementSource(a),g=actx.createGain(),c=actx.createDynamicsCompressor();g.gain.value=2.2;c.threshold.value=-14;c.knee.value=6;c.ratio.value=8;c.attack.value=0.003;c.release.value=0.25;s.connect(g);g.connect(c);c.connect(actx.destination)}catch(e){}}
 // t29: recado de voz do game master
 var VOZ_ON=0;function ehVoz(f){f=String(f||'');return /\/voz-[^\/]*$/.test(f)||/^voz-/.test(f)}
 var FILA=[],VID=null;
@@ -349,10 +357,10 @@ var VIDEL=null;
 function playerVideo(){if(!VIDEL){VIDEL=document.createElement('video');VIDEL.playsInline=true;VIDEL.setAttribute('playsinline','');VIDEL.preload='auto'}return VIDEL}
 var WAV0='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 function liberarVideo(){var v=playerVideo();try{v.muted=false;v.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';var p=v.play();if(p&&p.then)p.then(function(){v.pause()},function(){})}catch(e){}}
-function fecharVideo(){if(!VID)return;clearTimeout(VID.t);var v=VID.v;v.onended=v.onerror=v.onwaiting=v.onstalled=v.onplaying=null;try{v.pause();v.removeAttribute('src');v.load()}catch(e){}VID.box.remove();VID=null}
+function fecharVideo(){if(!VID)return;clearTimeout(VID.t);var v=VID.v;v.onended=v.onerror=v.onwaiting=v.onstalled=v.onplaying=null;try{v.pause();v.removeAttribute('src');v.load()}catch(e){}VID.box.remove();VID=null;atualizarAmbiente()}
 function mostrarVideo(url){if(!url)return;if(!somAtivo){FILA.push({video:url,t:Date.now()});return}fecharVideo();
   var box=el('div','vid'),v=playerVideo();v.muted=false;try{v.volume=volume()}catch(e){}v.src=url;
-  box.appendChild(v);document.body.appendChild(box);VID={box:box,v:v,t0:Date.now()};v.onended=fecharVideo;v.onerror=fecharVideo;
+  box.appendChild(v);document.body.appendChild(box);VID={box:box,v:v,t0:Date.now()};atualizarAmbiente();v.onended=fecharVideo;v.onerror=fecharVideo;
   // vigia: se o vídeo travar (internet lenta) por 15 s, a tela cheia fecha e o cronômetro volta
   var vigia=function(){if(!VID||VID.v!==v)return;clearTimeout(VID.t);VID.t=setTimeout(function(){if(VID&&VID.v===v&&!(ses&&ses.status==='pausada'))fecharVideo()},15000)};
   v.onwaiting=vigia;v.onstalled=vigia;v.onplaying=function(){if(VID&&VID.v===v)clearTimeout(VID.t)};vigia();
@@ -373,11 +381,11 @@ async function conferirRapido(){if(confRap||!ses||ses.status!=='em_jogo'||!onlin
   var r=await sb.from('dicas_liberadas').select('id').eq('sessao_id',sx.id).order('criado_em',{ascending:false}).limit(1);
   if(r&&!r.error&&r.data&&r.data[0]&&(!lib[0]||lib[0].id!==r.data[0].id))load();
   await recuperarSons(sx)}catch(e){}finally{confRap=false}}
-function tocar(f){if(!f)return;if(!somAtivo){FILA.push({som:f,t:Date.now()});return}try{var a=new Audio(/^https?:\/\//.test(f)?f:'sons/'+encodeURIComponent(f));a._t=Date.now();var voz=ehVoz(f);if(voz){a._voz=1;VOZ_ON++}SONS.push(a);aplicarVolume();if(!voz)a.addEventListener('loadedmetadata',function(){try{if(isFinite(a.duration)&&a.duration>=120)a.loop=true}catch(e){}});var fim=false;a.onended=a.onerror=function(){if(fim)return;fim=true;SONS=SONS.filter(function(x){return x!==a});if(voz){VOZ_ON=Math.max(0,VOZ_ON-1);aplicarVolume()}};var pr=a.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}
+function tocar(f,semReforco){if(!f)return;if(!somAtivo){FILA.push({som:f,t:Date.now()});return}try{var url=/^https?:\/\//.test(f)?f:'sons/'+encodeURIComponent(f),voz=ehVoz(f),a=new Audio();var reforco=voz&&!semReforco&&/^https?:\/\//.test(f)&&actx&&actx.state==='running';if(reforco)a.crossOrigin='anonymous';a.src=url;a._t=Date.now();if(voz){a._voz=1;VOZ_ON++}SONS.push(a);aplicarVolume();if(reforco)reforcarVoz(a);if(!voz)a.addEventListener('loadedmetadata',function(){try{if(isFinite(a.duration)&&a.duration>=120){a.loop=true;a._amb=1;atualizarAmbiente()}}catch(e){}});var fim=false;a.onended=a.onerror=function(ev){if(fim)return;fim=true;SONS=SONS.filter(function(x){return x!==a});if(voz)VOZ_ON=Math.max(0,VOZ_ON-1);if(reforco&&ev&&ev.type==='error'&&Date.now()-a._t<15000){tocar(f,true);return}atualizarAmbiente()};var pr=a.play();if(pr&&pr.catch)pr.catch(function(){});atualizarAmbiente()}catch(e){}}
 // o som acompanha o jogo: pausa junto, volta junto e para quando o jogo é encerrado
 function pararSons(){fecharVideo();FILA=[];SONS.forEach(function(a){try{a.pause();a.currentTime=0}catch(e){}});SONS=[];VOZ_ON=0}
 // fim do jogo: para só a música ambiente (sons longos); vitória, derrota e vídeos finais tocam até o fim
-function ehLongo(a){var d=a.duration,velho=Date.now()-(a._t||0)>8000;return velho&&(!isFinite(d)||d>30)}
+function ehLongo(a){if(a._amb)return true;var d=a.duration,velho=Date.now()-(a._t||0)>8000;return velho&&(!isFinite(d)||d>30)}
 function pararAmbiente(){if(VID&&Date.now()-VID.t0>8000&&(VID.v.paused||VID.v.readyState<3))fecharVideo();FILA=[];SONS=SONS.filter(function(a){if(ehLongo(a)){try{a.pause();a.currentTime=0}catch(e){}return false}return true})}
 // som que chegou antes do toque na tela (o navegador bloqueia som sem toque): toca assim que alguém tocar
 async function tocarPendentes(){
@@ -391,7 +399,7 @@ async function tocarPendentes(){
   if(vids.length&&agora-vids[vids.length-1].t<60000)mostrarVideo(vids[vids.length-1].video)
 }
 function pausarSons(){SONS.forEach(function(a){try{a.pause()}catch(e){}});if(VID)try{VID.v.pause()}catch(e){}}
-function retomarSons(){if(VID)try{VID.v.play().catch(function(){})}catch(e){}SONS.forEach(function(a){try{var pr=a.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}})}
+function retomarSons(){if(VID)try{VID.v.play().catch(function(){})}catch(e){}SONS.forEach(function(a){if(a._amb&&a._calado)return;try{var pr=a.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}});setTimeout(atualizarAmbiente,50)}
 async function load(){
   if(!sala)return;
   if(carreg){denovo=true;return}

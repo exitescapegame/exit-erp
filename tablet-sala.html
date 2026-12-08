@@ -107,7 +107,7 @@ img.slogo{max-height:64px;align-self:flex-start}
 .dl{display:flex;gap:14px;align-items:flex-start}
 .dl .k{font-family:var(--mono);color:var(--gold2);font-size:15px;padding-top:4px;flex-shrink:0}
 .dl p{font-size:22px;line-height:1.4}
-.vid{position:fixed;inset:0;z-index:40;background:#000;display:flex;align-items:center;justify-content:center}.vid video{width:100%;height:100%;object-fit:contain;background:#000}
+.vid{position:fixed;inset:0;z-index:40;background:#000;display:flex;align-items:center;justify-content:center}.vid video{width:100vw;height:100vh;object-fit:cover;background:#000}
 .av{position:fixed;inset:0;z-index:35;background:rgba(5,6,8,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;text-align:center}
 .av h2{font-size:clamp(26px,4.2vw,42px);font-weight:600;line-height:1.2}.av .sl{font-size:20px;color:var(--mute)}
 .av .st{display:flex;gap:clamp(8px,2vw,22px)}.av .st button{background:none;border:0;padding:6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -172,7 +172,8 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t35';
+var VERSAO_ARQ='t36';
+// t36: vídeos ocupam a tela inteira do tablet (sem faixas pretas).
 // t35: derrota quase sem texto — 'FALTOU POUCO!' com o progresso do grupo em bolinhas (enigmas resolvidos), uma frase de revanche e só.
 // t34: convite mostra as outras salas mesmo quando a unidade não está preenchida no cadastro.
 // t33: fim de jogo que chama para voltar — vitória convida para a próxima sala; derrota propõe a revanche e mostra as outras salas.

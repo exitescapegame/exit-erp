@@ -114,7 +114,7 @@ img.slogo{max-height:64px;align-self:flex-start}
 .av .st svg{width:clamp(64px,11vw,120px);height:clamp(64px,11vw,120px);fill:transparent;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round;transition:fill .15s,transform .15s}
 .av .st button.on svg{fill:var(--gold2);stroke:var(--gold2);transform:scale(1.06)}
 .av .rec{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid var(--gold2);border-radius:20px;padding:16px 30px;background:rgba(195,167,93,.12)}.av .rec .tr{font-size:clamp(48px,8vw,80px);line-height:1}.av .rec b{font-size:clamp(26px,4.4vw,46px);color:var(--gold2);letter-spacing:.04em}.av .rec span{font-size:clamp(20px,3vw,28px);font-weight:600}
-.av .res{display:flex;flex-direction:column;align-items:center;gap:14px;margin-bottom:26px}.av .res .rt{font-size:clamp(46px,9vw,104px);font-weight:800;letter-spacing:-.02em;line-height:1}.av .res.win .rt{color:var(--gold2);text-shadow:0 0 40px rgba(226,193,120,.45)}.av .res .rf{font-size:clamp(26px,4vw,40px);font-weight:600;color:var(--text)}.av .res .rf2{font-size:clamp(20px,2.8vw,28px);color:var(--mute);margin-top:-6px}.av .res.lose .rt{color:#f0f0f0}.av .res.lose .rs{font-family:inherit}.av .res .rs{font-family:var(--mono);font-size:clamp(20px,2.8vw,28px);color:var(--gold2);margin-top:6px}.av .res .stats{font-size:clamp(18px,2.4vw,24px);color:var(--gold2);min-height:1.2em}.av .res .foto{display:flex;flex-direction:column;gap:4px;margin-top:14px;padding:12px 22px;border:1px solid rgba(226,193,120,.45);border-radius:14px;font-size:clamp(17px,2.2vw,22px);color:var(--text)}.av .res .foto>b{color:var(--gold2);font-size:1.1em}.av .ok{font-size:28px;font-weight:600;color:var(--gold2)}
+.av .res{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:14px}.av .res .rt{font-size:clamp(42px,7.5vw,92px);font-weight:800;letter-spacing:-.02em;line-height:1}.av .res.win .rt{color:var(--gold2);text-shadow:0 0 40px rgba(226,193,120,.45)}.av .res .rf{font-size:clamp(26px,4vw,40px);font-weight:600;color:var(--text)}.av .res .rf2{font-size:clamp(20px,2.8vw,28px);color:var(--mute);margin-top:-6px}.av .res.lose .rt{color:#f0f0f0}.av .res.lose .rs{font-family:inherit}.av .res .rs{font-family:var(--mono);font-size:clamp(20px,2.8vw,28px);color:var(--gold2);margin-top:6px}.av .res .stats{font-size:clamp(18px,2.4vw,24px);color:var(--gold2);min-height:1.2em}.av .res .foto{display:flex;flex-direction:column;gap:4px;margin-top:14px;padding:12px 22px;border:1px solid rgba(226,193,120,.45);border-radius:14px;font-size:clamp(17px,2.2vw,22px);color:var(--text)}.av .res .foto>b{color:var(--gold2);font-size:1.1em}.av .res .prox{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px}.av .res .prox .pt{font-size:clamp(16px,2vw,20px);letter-spacing:.25em;color:var(--gold2);font-weight:700}.av .res .prox .pr{font-size:clamp(18px,2.3vw,24px)}.av .res .prox .pr2{font-size:16px;color:var(--mute)}.av .res .prox .pg2{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.av .res .prox .pc{display:flex;flex-direction:column;gap:3px;max-width:300px;padding:10px 16px;border-radius:12px;background:rgba(201,165,78,.10);border:1px solid rgba(226,193,120,.35)}.av .res .prox .pc b{color:var(--gold2);font-size:18px}.av .res .prox .pc span{font-size:15px;color:var(--text)}.av.f1>h2,.av.f1>.sl,.av.f1>.st,.av.f1>.ok{display:none}.av.f2>.res,.av.f2>.rec{display:none}.av .res .bav{margin-top:16px;padding:14px 34px;border-radius:999px;border:0;background:var(--gold2);color:#1a1405;font-weight:700;font-size:20px;cursor:pointer}.av .ok{font-size:28px;font-weight:600;color:var(--gold2)}
 .lerantes{font-size:clamp(22px,3vw,30px);font-weight:700;text-align:center;color:var(--text);margin:2px 0 0}
 .regras2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
 @media (max-width:720px){.regras2{grid-template-columns:1fr}}
@@ -172,7 +172,8 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t32';
+var VERSAO_ARQ='t33';
+// t33: fim de jogo que chama para voltar — vitória convida para a próxima sala; derrota propõe a revanche e mostra as outras salas.
 // t32: tela de resultado mais completa — dicas usadas, posição do tempo no ranking do mês da sala e convite para a foto do grupo marcando o Instagram da unidade.
 // t31: fim de jogo claro. Vídeos tocam sempre a 100% do volume; quando o jogo acaba o relógio trava no tempo final
 //      (não volta para o tempo cheio) e aparece a tela de resultado: VOCÊS ESCAPARAM! ou O TEMPO ACABOU, com o tempo, antes da avaliação.
@@ -205,6 +206,16 @@ function textoFinal(nome,venceu){var n=String(nome||'').toLowerCase();
   if(n.indexOf('ref')>-1)return venceu?['Livres, enfim. Bom trabalho, equipe.','']:['Vocês continuam presos...','desta vez.'];
   if(n.indexOf('circo')>-1)return venceu?['Balthazar perdeu o seu público.','Bom trabalho, equipe.']:['O espetáculo de Balthazar continua...','com vocês.'];
   return venceu?['Bom trabalho, equipe!','']:['Não foi desta vez.','']}
+// convite para voltar: chamada de cada sala (sem revelar enigmas)
+var CHAMADA={'209':'Um hotel antigo. Um quarto que guarda um segredo.','danger':'Um laboratório radioativo. Cada segundo conta.','ref':'Vocês foram trancados. E ele vai voltar.','circo':'O picadeiro de Balthazar espera o próximo público.'};
+function chamadaDe(n){n=String(n||'').toLowerCase();for(var k in CHAMADA)if(n.indexOf(k)>-1)return CHAMADA[k];return ''}
+async function proximaMissao(venceu,box){try{
+  var r=await sb.from('salas').select('nome,unidade,ativa').eq('ativa',true);var outras=(r&&r.data||[]).filter(function(x){return x.nome!==sala.nome&&(x.unidade||'')===(sala.unidade||'')&&chamadaDe(x.nome)});
+  box.appendChild(el('div','pt',venceu?'PRÓXIMA MISSÃO':'REVANCHE?'));
+  if(!venceu)box.appendChild(el('div','pr',sala.nome+' ainda espera por vocês. Voltem e terminem o que começaram.'));
+  if(outras.length){if(!venceu)box.appendChild(el('div','pr2','Ou encarem outro desafio:'));var g=el('div','pg2');
+    outras.slice(0,3).forEach(function(x){var c=el('div','pc');c.appendChild(el('b',null,x.nome));c.appendChild(el('span',null,chamadaDe(x.nome)));g.appendChild(c)});box.appendChild(g)}
+}catch(e){}}
 // números do jogo na tela final: dicas usadas e posição no ranking do mês da sala (só leitura)
 async function preencherStats(sx,venceu,usado,box){try{
   var d=await sb.from('dicas_liberadas').select('id',{count:'exact',head:true}).eq('sessao_id',sx.id);var nd=d&&d.count!=null?d.count:null;
@@ -226,8 +237,12 @@ function abrirAvaliacao(sx){if(!sx||(AVAL&&AVAL.id===sx.id))return;fecharAvaliac
   if(venceu)hr.appendChild(el('div','rs','Tempo: '+fmt(usado)+(sobra>0?'  ·  Sobraram '+fmt(sobra):'')));
   var stt=el('div','stats');hr.appendChild(stt);preencherStats(sx,venceu,usado,stt);
   var ig=/aracaju/i.test(sala&&sala.unidade||'')?'@exit.games':'@exitgames.ssa';
+  var px=el('div','prox');hr.appendChild(px);proximaMissao(venceu,px);
   var ft=el('div','foto');ft.innerHTML='<b>Hora da foto do grupo!</b><span>Postem e marquem <b>'+ig+'</b> no Instagram</span>';hr.appendChild(ft);
   o.insertBefore(hr,o.firstChild);
+  // fase 1 (resultado, convite e foto) por 30 s ou até tocarem em Avaliar; depois fase 2 (estrelas)
+  o.classList.add('f1');var bAv=el('button','bav','Avaliar a sala  ›');hr.appendChild(bAv);
+  var irF2=function(){if(!o.classList.contains('f1'))return;o.classList.remove('f1');o.classList.add('f2')};bAv.onclick=irF2;setTimeout(irF2,30000);
   o.appendChild(el('h2',null,'Como foi a experiência?'));
   o.appendChild(el('div','sl','Toque nas estrelas para avaliar a sala '+(sala&&sala.nome||'')));
   var st=el('div','st'),bs=[];

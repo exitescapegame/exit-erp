@@ -205,6 +205,6 @@ function abrirAvaliacao(sx){if(!sx||(AVAL&&AVAL.id===sx.id))return;fecharAvaliac
   avalTimer=setTimeout(fecharAvaliacao,300000)}
 function rodar(r){document.getElementById('go').style.display='none';fecharAvaliacao();
  var fim=function(){abrirAvaliacao({id:'demo',resultado:r,restante_base:r==='escapou'?113:0,duracao_segundos:1500})};
- var box=el('div','vid'),v=document.createElement('video');v.src=''+(r==='escapou'?'/videos/Quarto_209_FINAL_VITORIA_v5.mp4':'/videos/Quarto_209_FINAL_PERDENDO_v3.mp4')+'';v.playsInline=true;v.volume=1;box.appendChild(v);document.body.appendChild(box);VID={v:v};
+ var box=el('div','vid'),v=document.createElement('video');v.src=''+(r==='escapou'?'/videos/Quarto_209_FINAL_VITORIA_v5.mp4':'/videos/Quarto_209_FINAL_PERDENDO_v5.mp4')+'';v.playsInline=true;v.volume=1;box.appendChild(v);document.body.appendChild(box);VID={v:v};
  v.onended=function(){box.remove();VID=null;fim()};v.play().catch(function(){v.controls=true})}
 </script></body></html>

@@ -28186,7 +28186,13 @@ function runFinancialTests() {
 // ═══════════════════════════════════════════════════════════════════
 (function(){
   'use strict';
-  var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6';
+  var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6', COR_META = '#C0392B';
+  // [v114] Metas de faturamento 2027 definidas pelo Tiago (08/12/2026), todas as unidades somadas.
+  // Regra dele: "sempre a próxima linha" = próximo degrau de R$ 25 mil acima do faturamento do mesmo mês de 2026.
+  // Dezembro/2027 provisório (dez/2026 ainda em andamento): revisar em janeiro.
+  var METAS = { '2027-01':100000, '2027-02':75000, '2027-03':50000, '2027-04':50000, '2027-05':50000, '2027-06':25000,
+                '2027-07':50000, '2027-08':25000, '2027-09':25000, '2027-10':25000, '2027-11':50000, '2027-12':25000 };
+  function _meta(m){ return METAS[m] || 0; }
   function _hj(){ return (typeof hoje==='function') ? hoje() : new Date().toISOString().slice(0,10); }
   function _n(v){ var x = Number(v); return isFinite(x) ? x : 0; }
   function _val(v){ return _n(v.valorTotal != null ? v.valorTotal : v.valor); }
@@ -28220,9 +28226,11 @@ function runFinancialTests() {
   // ── Gráfico SVG: barras (faturamento) + linha (jogadores) ──
   function _grafico(rotulos, fat, jog, opts){
     opts = opts || {};
-    var W = 760, H = 300, mL = 58, mR = 46, mT = 18, mB = 40;
+    var gira = rotulos.length > 16;   // [v114] muitos meses: rótulo inclinado para todos aparecerem
+    var W = 760, H = gira ? 320 : 300, mL = 58, mR = 46, mT = 18, mB = gira ? 60 : 40;
     var n = rotulos.length, pw = W-mL-mR, ph = H-mT-mB;
-    var maxF = Math.max.apply(null, fat.concat([1])), maxJ = Math.max.apply(null, jog.concat([1]));
+    var metas = opts.metas || [];
+    var maxF = Math.max.apply(null, fat.concat(metas).concat([1])), maxJ = Math.max.apply(null, jog.concat([1]));
     function arred(x){ var p=Math.pow(10, Math.floor(Math.log10(x))); var r=x/p; return (r<=1?1:r<=2?2:r<=5?5:10)*p; }
     maxF = arred(maxF); maxJ = arred(maxJ);
     var bw = pw/n, s = '';
@@ -28234,18 +28242,25 @@ function runFinancialTests() {
       s += '<text x="'+(W-mR+6)+'" y="'+(y+4)+'" font-size="10" fill="#8a7440">'+Math.round(maxJ*i/4)+'</text>';
     }
     var pts = [];
-    var passo = n>16 ? Math.ceil(n/16) : 1;
+    var passo = (n>16 && !gira) ? Math.ceil(n/16) : 1;
     for (var k=0;k<n;k++){
       var x0 = mL+bw*k, h = ph*fat[k]/maxF, bx = x0+bw*0.18, bwi = bw*0.64;
       var dest = opts.destaque!=null && k===opts.destaque;
       s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="3" fill="'+(dest?COR_FAT:'#7a5bb5')+'"><title>'+_e(rotulos[k])+': '+_moeda(fat[k])+' · '+jog[k]+' jogadores</title></rect>';
       var cx = x0+bw/2, cy = mT+ph-ph*jog[k]/maxJ; pts.push(cx.toFixed(1)+','+cy.toFixed(1));
-      if (k%passo===0) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+16)+'" text-anchor="middle" font-size="10" fill="#555">'+_e(rotulos[k])+'</text>';
+      if (gira) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+14)+'" text-anchor="end" font-size="10" fill="#555" transform="rotate(-40 '+cx.toFixed(1)+' '+(H-mB+14)+')">'+_e(rotulos[k])+'</text>';
+      else if (k%passo===0) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+16)+'" text-anchor="middle" font-size="10" fill="#555">'+_e(rotulos[k])+'</text>';
     }
+    metas.forEach(function(mv, k){ if (!mv) return;   // [v114] meta do mês: traço vermelho tracejado sobre a coluna
+      var my = mT+ph-ph*mv/maxF, x0 = mL+bw*k;
+      s += '<line x1="'+(x0+bw*0.08).toFixed(1)+'" x2="'+(x0+bw*0.92).toFixed(1)+'" y1="'+my.toFixed(1)+'" y2="'+my.toFixed(1)+'" stroke="'+COR_META+'" stroke-width="2.5" stroke-dasharray="6 4"><title>Meta '+_e(rotulos[k])+': '+_moeda(mv)+'</title></line>';
+      s += '<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(my-5).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+COR_META+'">'+(gira ? Math.round(mv/1000) : 'Meta '+_moedaK(mv))+'</text>';
+    });
+    if (opts.ate!=null) pts = pts.slice(0, opts.ate);   // [v114] meses futuros: sem linha de jogadores
     s += '<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+COR_JOG+'" stroke-width="2.5" stroke-linejoin="round"/>';
     pts.forEach(function(p, k){ var c=p.split(','); s += '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="3.5" fill="#fff" stroke="'+COR_JOG+'" stroke-width="2"><title>'+_e(rotulos[k])+': '+jog[k]+' jogadores</title></circle>'; });
     s += '</svg>';
-    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> Faturamento (escala à esquerda)</span><span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span></div>';
+    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> Faturamento (escala à esquerda)</span><span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(gira?' (em R$ mil)':'')+'</span>' : '')+'</div>';
     return s;
   }
 
@@ -28273,6 +28288,7 @@ function runFinancialTests() {
 
     // 12 meses terminando no mês escolhido
     var meses = []; for (var i=11;i>=0;i--) meses.push(_somaMes(mes, -i));
+    for (var f=1; f<=12; f++){ var mf=_somaMes(mes, f); if (_meta(mf)) meses.push(mf); else break; }   // [v114] mostra os próximos meses que têm meta
     var gm = meses.map(function(m){ return porMes[m] || {fat:0,jog:0,qtd:0}; });
 
     var at = porMes[mes] || {fat:0,jog:0,qtd:0};
@@ -28305,7 +28321,9 @@ function runFinancialTests() {
     var h = '<div class="pb"><div class="ph"><div><div class="pt">📈 Vendas e Jogadores</div><div class="ps">'+_e(unid?_nomeUnid(unid):'Todas as unidades')+' · '+_mesLongo(mes)+parcial+'</div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+selU+selM+'</div></div>';
 
+    var metaMes = unid ? 0 : _meta(mes);   // metas valem para todas as unidades somadas
     h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+
+      (metaMes ? _caixa('Meta do mês', _moeda(metaMes), (at.fat/metaMes*100).toFixed(0)+'% atingido · faltam '+_moeda(Math.max(0, metaMes-at.fat))) : '')+
       _caixa('Faturamento'+parcial, _moeda(at.fat), 'vs mês anterior '+_var(at.fat, ant.fat)+' · vs '+_mesRot(_somaMes(mes,-12))+' '+_var(at.fat, ano.fat))+
       _caixa('Jogadores'+parcial, String(at.jog), 'vs mês anterior '+_var(at.jog, ant.jog)+' · vs '+_mesRot(_somaMes(mes,-12))+' '+_var(at.jog, ano.jog))+
       _caixa('Jogos (vendas)', String(at.qtd), 'média de '+grupo.toFixed(1).replace('.',',')+' jogadores por jogo')+
@@ -28313,10 +28331,10 @@ function runFinancialTests() {
       '</div>';
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">Últimos 12 meses</div>'+
-      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:11})+
-      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th><th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
+      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:11, metas: unid ? [] : meses.map(_meta), ate: meses.filter(function(m){ return m<=mesHoje; }).length})+
+      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th>'+(unid?'':'<th>Meta</th>')+'<th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
       meses.map(function(m, k){ var o=gm[k], p=k? gm[k-1] : (porMes[_somaMes(m,-1)]||{fat:0});
-        return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td><td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+_var(o.fat, p.fat)+'</td></tr>'; }).reverse().join('')+
+        return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td>'+(unid?'':'<td>'+(_meta(m)?_moeda(_meta(m))+(o.fat?' ('+(o.fat/_meta(m)*100).toFixed(0)+'%)':''):'—')+'</td>')+'<td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+_var(o.fat, p.fat)+'</td></tr>'; }).reverse().join('')+
       '</tbody></table></div></div>';
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">Dia a dia — '+_mesLongo(mes)+'</div>'+
@@ -28359,6 +28377,7 @@ function runFinancialTests() {
   }
   window.rVendasGrafico = rVendasGrafico;
   console.log('🔒 [INTEGRIDADE v111] Gráfico de Vendas e Jogadores (12 meses, dia a dia, dia da semana) ativo');
+  console.log('🔒 [INTEGRIDADE v114] Metas de faturamento 2027 no gráfico de Vendas e Jogadores');
 })();
   </script>
   <!-- [v113] 08/12/2026: módulos de IA do KEYO retirados do ERP a pedido do Tiago (deixavam o sistema pesado).

@@ -152,7 +152,8 @@
   async function _pollFila() {
     try {
       const uni = _unidadeAtual();
-      let q = 'keyo_brain_queue?select=id&status=eq.pendente';
+      // 08/12/2026: aviso de vendas (sem_vendas_ontem) retirado — Salvador não lança as vendas no sistema
+      let q = 'keyo_brain_queue?select=id&status=eq.pendente&type=neq.sem_vendas_ontem';
       if (uni) q += '&or=(unidade_id.eq.' + encodeURIComponent(uni) + ',unidade_id.is.null)';
       const rows = await _sbGet(q);
       _pendentes = Array.isArray(rows) ? rows.length : 0;
@@ -195,8 +196,12 @@
       const criados = data?.criados || 0;
       if (criados > 0) {
         console.info('[KEYO-11] ✅ ' + criados + ' nova(s) iniciativa(s) criada(s).');
-        if (typeof window.toast === 'function') {
-          window.toast('🧠 KEYO: ' + criados + ' nova(s) iniciativa(s) aguardando sua decisão.', 'info');
+        // 08/12/2026: só avisa se a iniciativa nova não for o aviso de vendas (retirado)
+        const _antes = _pendentes;
+        await _pollFila();
+        const _novas = _pendentes - _antes;
+        if (_novas > 0 && typeof window.toast === 'function') {
+          window.toast('🧠 KEYO: ' + _novas + ' nova(s) iniciativa(s) aguardando sua decisão.', 'info');
         }
       }
     } catch (e) {

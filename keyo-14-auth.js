@@ -57,7 +57,8 @@
   async function _carregar() {
     _carregando = true;
     const uni = _unidadeAtual();
-    let q = 'keyo_brain_queue?status=eq.pendente&order=priority.desc,criado_em.asc';
+    // 08/12/2026: aviso de vendas (sem_vendas_ontem) retirado — Salvador não lança as vendas no sistema
+    let q = 'keyo_brain_queue?status=eq.pendente&type=neq.sem_vendas_ontem&order=priority.desc,criado_em.asc';
     if (uni) q += '&or=(unidade_id.eq.' + encodeURIComponent(uni) + ',unidade_id.is.null)';
     try {
       _cards = await _sb(q, 'GET') || [];

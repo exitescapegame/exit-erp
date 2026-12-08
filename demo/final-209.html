@@ -130,7 +130,7 @@ body.esperando #body{justify-content:safe center;gap:22px}body.esperando .lerant
 <div id="go"><div style="font-size:14px;letter-spacing:.2em;color:#e2c178">DEMONSTRAÇÃO · NADA É ENVIADO</div><b style="font-size:28px">Final do Quarto 209 — vitória</b>
 <div style="display:flex;gap:12px"><button onclick="rodar('escapou')">▶ Ver vitória</button><button style="background:#2a2d33;color:#eef0f2" onclick="rodar('tempo_esgotado')">▶ Ver derrota</button></div></div>
 <script>
-var ESTRELA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>';var AVAL=null,avalTimer=null,FIM=null,sala={id:'S',nome:'Quarto 209',unidade:null};var off=0;var sb={from:function(t){var q={select:function(){return q},eq:function(){return q},gte:function(){return q},order:function(){return q},
+var VID=null;var ESTRELA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>';var AVAL=null,avalTimer=null,FIM=null,sala={id:'S',nome:'Quarto 209',unidade:null};var off=0;var sb={from:function(t){var q={select:function(){return q},eq:function(){return q},gte:function(){return q},order:function(){return q},
 then:function(r){if(t==='dicas_liberadas')return Promise.resolve({count:3}).then(r);
 if(t==='enigmas')return Promise.resolve({data:[{id:1},{id:2},{id:3},{id:4},{id:5}]}).then(r);if(t==='enigmas_resolvidos')return Promise.resolve({data:[{enigma_id:1},{enigma_id:2},{enigma_id:3},{enigma_id:4}]}).then(r);
 if(t==='salas')return Promise.resolve({data:[{nome:'Sala Danger',ativa:true},{nome:'Quarto 209',ativa:true},{nome:'Reféns',ativa:true},{nome:'CIRCO',ativa:true}]}).then(r);
@@ -191,7 +191,7 @@ function abrirAvaliacao(sx){if(!sx||(AVAL&&AVAL.id===sx.id))return;fecharAvaliac
   o.insertBefore(hr,o.firstChild);
   // fase 1 (resultado, convite e foto) por 30 s ou até tocarem em Avaliar; depois fase 2 (estrelas)
   o.classList.add('f1');var bAv=el('button','bav','Avaliar a sala  ›');hr.appendChild(bAv);
-  var irF2=function(){if(!o.classList.contains('f1'))return;o.classList.remove('f1');o.classList.add('f2')};bAv.onclick=irF2;setTimeout(irF2,30000);
+  var irF2=function(){if(!o.classList.contains('f1'))return;o.classList.remove('f1');o.classList.add('f2')};bAv.onclick=irF2;var _f1s=0,_f1t=setInterval(function(){if(!document.body.contains(o)||!o.classList.contains('f1')){clearInterval(_f1t);return}if(typeof VID!=='undefined'&&VID)return;if(++_f1s>=20){clearInterval(_f1t);irF2()}},1000);
   o.appendChild(el('h2',null,'Como foi a experiência?'));
   o.appendChild(el('div','sl','Toque nas estrelas para avaliar a sala '+(sala&&sala.nome||'')));
   var st=el('div','st'),bs=[];
@@ -205,6 +205,6 @@ function abrirAvaliacao(sx){if(!sx||(AVAL&&AVAL.id===sx.id))return;fecharAvaliac
   avalTimer=setTimeout(fecharAvaliacao,300000)}
 function rodar(r){document.getElementById('go').style.display='none';fecharAvaliacao();
  var fim=function(){abrirAvaliacao({id:'demo',resultado:r,restante_base:r==='escapou'?113:0,duracao_segundos:1500})};
- var box=el('div','vid'),v=document.createElement('video');v.src=''+(r==='escapou'?'/videos/Quarto_209_FINAL_VITORIA_v4.mp4':'/videos/Quarto_209_FINAL_PERDENDO_v2.mp4')+'';v.playsInline=true;v.volume=1;box.appendChild(v);document.body.appendChild(box);
- v.onended=function(){box.remove();fim()};v.play().catch(function(){v.controls=true})}
+ var box=el('div','vid'),v=document.createElement('video');v.src=''+(r==='escapou'?'/videos/Quarto_209_FINAL_VITORIA_v5.mp4':'/videos/Quarto_209_FINAL_PERDENDO_v2.mp4')+'';v.playsInline=true;v.volume=1;box.appendChild(v);document.body.appendChild(box);VID={v:v};
+ v.onended=function(){box.remove();VID=null;fim()};v.play().catch(function(){v.controls=true})}
 </script></body></html>

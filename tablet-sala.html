@@ -172,7 +172,8 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t36';
+var VERSAO_ARQ='t37';
+// t37: a tela de resultado só começa a contar depois que o vídeo final termina (20 s) e então passa sozinha para a avaliação.
 // t36: vídeos ocupam a tela inteira do tablet (sem faixas pretas).
 // t35: derrota quase sem texto — 'FALTOU POUCO!' com o progresso do grupo em bolinhas (enigmas resolvidos), uma frase de revanche e só.
 // t34: convite mostra as outras salas mesmo quando a unidade não está preenchida no cadastro.
@@ -255,7 +256,7 @@ function abrirAvaliacao(sx){if(!sx||(AVAL&&AVAL.id===sx.id))return;fecharAvaliac
   o.insertBefore(hr,o.firstChild);
   // fase 1 (resultado, convite e foto) por 30 s ou até tocarem em Avaliar; depois fase 2 (estrelas)
   o.classList.add('f1');var bAv=el('button','bav','Avaliar a sala  ›');hr.appendChild(bAv);
-  var irF2=function(){if(!o.classList.contains('f1'))return;o.classList.remove('f1');o.classList.add('f2')};bAv.onclick=irF2;setTimeout(irF2,30000);
+  var irF2=function(){if(!o.classList.contains('f1'))return;o.classList.remove('f1');o.classList.add('f2')};bAv.onclick=irF2;var _f1s=0,_f1t=setInterval(function(){if(!document.body.contains(o)||!o.classList.contains('f1')){clearInterval(_f1t);return}if(typeof VID!=='undefined'&&VID)return;if(++_f1s>=20){clearInterval(_f1t);irF2()}},1000);
   o.appendChild(el('h2',null,'Como foi a experiência?'));
   o.appendChild(el('div','sl','Toque nas estrelas para avaliar a sala '+(sala&&sala.nome||'')));
   var st=el('div','st'),bs=[];

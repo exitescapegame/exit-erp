@@ -114,7 +114,7 @@ img.slogo{max-height:64px;align-self:flex-start}
 .av .st svg{width:clamp(64px,11vw,120px);height:clamp(64px,11vw,120px);fill:transparent;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round;transition:fill .15s,transform .15s}
 .av .st button.on svg{fill:var(--gold2);stroke:var(--gold2);transform:scale(1.06)}
 .av .rec{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid var(--gold2);border-radius:20px;padding:16px 30px;background:rgba(195,167,93,.12)}.av .rec .tr{font-size:clamp(48px,8vw,80px);line-height:1}.av .rec b{font-size:clamp(26px,4.4vw,46px);color:var(--gold2);letter-spacing:.04em}.av .rec span{font-size:clamp(20px,3vw,28px);font-weight:600}
-.av .ok{font-size:28px;font-weight:600;color:var(--gold2)}
+.av .res{display:flex;flex-direction:column;align-items:center;gap:14px;margin-bottom:26px}.av .res .rt{font-size:clamp(46px,9vw,104px);font-weight:800;letter-spacing:-.02em;line-height:1}.av .res.win .rt{color:var(--gold2);text-shadow:0 0 40px rgba(226,193,120,.45)}.av .res .rf{font-size:clamp(26px,4vw,40px);font-weight:600;color:var(--text)}.av .res .rf2{font-size:clamp(20px,2.8vw,28px);color:var(--mute);margin-top:-6px}.av .res.lose .rt{color:#f0f0f0}.av .res.lose .rs{font-family:inherit}.av .res .rs{font-family:var(--mono);font-size:clamp(20px,2.8vw,28px);color:var(--gold2);margin-top:6px}.av .ok{font-size:28px;font-weight:600;color:var(--gold2)}
 .lerantes{font-size:clamp(22px,3vw,30px);font-weight:700;text-align:center;color:var(--text);margin:2px 0 0}
 .regras2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
 @media (max-width:720px){.regras2{grid-template-columns:1fr}}
@@ -172,7 +172,9 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t30';
+var VERSAO_ARQ='t31';
+// t31: fim de jogo claro. Vídeos tocam sempre a 100% do volume; quando o jogo acaba o relógio trava no tempo final
+//      (não volta para o tempo cheio) e aparece a tela de resultado: VOCÊS ESCAPARAM! ou O TEMPO ACABOU, com o tempo, antes da avaliação.
 // t30: susto, vitória, derrota, efeito, vídeo ou recado de voz calam o som ambiente só enquanto tocam; depois ele volta sozinho.
 //      Recado de voz toca no volume máximo, com reforço.
 // t29: recado de voz do game master (arquivo voz-*.wav): toca por cima e abaixa o som ambiente enquanto fala
@@ -192,13 +194,27 @@ function setConn(){var ok=online&&rtOk;var c=$('conn');if(!c)return;c.textConten
 function show(id,on){$(id).classList.toggle('hide',!on)}
 function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 // ===== avaliação da sala (1 a 5 estrelas) no fim do jogo
-var AVAL=null,avalChecado=false,avalTimer=null;
+var AVAL=null,avalChecado=false,avalTimer=null,FIM=null;
 var ESTRELA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>';
-function fecharAvaliacao(){AVAL=null;clearTimeout(avalTimer);var o=$('aval');if(o)o.remove()}
+function fecharAvaliacao(){AVAL=null;clearTimeout(avalTimer);var o=$('aval');if(o)o.remove();if(FIM&&!ses){FIM=null;try{render()}catch(e){}}}
+// texto do fim de jogo, no clima de cada sala (sem revelar enigmas)
+function textoFinal(nome,venceu){var n=String(nome||'').toLowerCase();
+  if(n.indexOf('209')>-1)return venceu?['Bom trabalho, investigadores.','O segredo do Quarto 209 agora é de vocês.']:['O Quarto 209 guardou o seu segredo...','desta vez.'];
+  if(n.indexOf('danger')>-1)return venceu?['Radiação contida. Bom trabalho, equipe.','Vocês saíram do laboratório a tempo.']:['A radiação venceu...','desta vez.'];
+  if(n.indexOf('ref')>-1)return venceu?['Livres, enfim. Bom trabalho, equipe.','']:['Vocês continuam presos...','desta vez.'];
+  if(n.indexOf('circo')>-1)return venceu?['Balthazar perdeu o seu público.','Bom trabalho, equipe.']:['O espetáculo de Balthazar continua...','com vocês.'];
+  return venceu?['Bom trabalho, equipe!','']:['Não foi desta vez.','']}
 function abrirAvaliacao(sx){if(!sx||(AVAL&&AVAL.id===sx.id))return;fecharAvaliacao();AVAL=sx;
   var o=el('div','av');o.id='aval';o.setAttribute('role','dialog');
   if(sx.resultado==='escapou'&&sx.recorde){var rc=el('div','rec');rc.appendChild(el('div','tr','🏆'));rc.appendChild(el('b',null,sx.recorde==='sala'?'NOVO RECORDE DA SALA!':'NOVO RECORDE DO MÊS!'));var tu=Math.max(0,(sx.duracao_segundos||0)-(+sx.restante_base||0));rc.appendChild(el('span',null,'Tempo: '+(tu>=3600?Math.floor(tu/3600)+':':'')+fmt(tu%3600)));o.appendChild(rc)}
-  o.appendChild(el('h2',null,sx.resultado==='escapou'?'Parabéns! Como foi a experiência?':'Obrigado por jogar! Como foi a experiência?'));
+  var venceu=sx.resultado==='escapou',sobra=Math.max(0,Math.round(+sx.restante_base||0)),usado=Math.max(0,(sx.duracao_segundos||0)-sobra);
+  FIM={r:sobra};try{draw()}catch(e){}
+  var tx=textoFinal(sala&&sala.nome,venceu);
+  var hr=el('div','res '+(venceu?'win':'lose'));hr.appendChild(el('div','rt',venceu?'VOCÊS ESCAPARAM!':'O TEMPO ACABOU'));
+  hr.appendChild(el('div','rf',tx[0]));if(tx[1])hr.appendChild(el('div','rf2',tx[1]));
+  if(venceu)hr.appendChild(el('div','rs','Tempo: '+fmt(usado)+(sobra>0?'  ·  Sobraram '+fmt(sobra):'')));
+  o.insertBefore(hr,o.firstChild);
+  o.appendChild(el('h2',null,'Como foi a experiência?'));
   o.appendChild(el('div','sl','Toque nas estrelas para avaliar a sala '+(sala&&sala.nome||'')));
   var st=el('div','st'),bs=[];
   for(var i=1;i<=5;i++)(function(n){var b=el('button');b.innerHTML=ESTRELA;b.setAttribute('aria-label',n+(n===1?' estrela':' estrelas'));b.onclick=function(){votar(n)};bs.push(b);st.appendChild(b)})(i);
@@ -341,7 +357,7 @@ async function boot(salaId){
 }
 var SONS=[];
 function volume(){var v=sala&&sala.volume_som!=null?+sala.volume_som:100;return Math.max(0,Math.min(100,v))/100}
-function aplicarVolume(){var v=volume();SONS.forEach(function(a){try{a.volume=a._voz?1:v}catch(e){}});if(VID)try{VID.v.volume=v}catch(e){}}
+function aplicarVolume(){var v=volume();SONS.forEach(function(a){try{a.volume=a._voz?1:v}catch(e){}});if(VID)try{VID.v.volume=1}catch(e){}}
 // t30: enquanto um efeito toca (som curto, vídeo ou recado de voz), o som ambiente fica calado; quando acaba, volta de onde parou
 function efeitoAtivo(){if(VID)return true;var agora=Date.now(),pausado=ses&&ses.status==='pausada';return SONS.some(function(a){if(a._amb||a.ended||a.error)return false;var idade=agora-(a._t||0);if(a.readyState<3&&idade>15000)return false;if(a.paused&&!pausado&&idade>10000)return false;return true})}
 function atualizarAmbiente(){try{var calar=efeitoAtivo(),pode=somAtivo&&ses&&ses.status==='em_jogo';SONS.forEach(function(a){if(!a._amb)return;if(calar){if(!a.paused){try{a.pause()}catch(e){}}a._calado=1}else if(a._calado&&pode){a._calado=0;try{var pr=a.play();if(pr&&pr.catch)pr.catch(function(){})}catch(e){}}})}catch(e){}}
@@ -359,7 +375,7 @@ var WAV0='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAA
 function liberarVideo(){var v=playerVideo();try{v.muted=false;v.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';var p=v.play();if(p&&p.then)p.then(function(){v.pause()},function(){})}catch(e){}}
 function fecharVideo(){if(!VID)return;clearTimeout(VID.t);var v=VID.v;v.onended=v.onerror=v.onwaiting=v.onstalled=v.onplaying=null;try{v.pause();v.removeAttribute('src');v.load()}catch(e){}VID.box.remove();VID=null;atualizarAmbiente()}
 function mostrarVideo(url){if(!url)return;if(!somAtivo){FILA.push({video:url,t:Date.now()});return}fecharVideo();
-  var box=el('div','vid'),v=playerVideo();v.muted=false;try{v.volume=volume()}catch(e){}v.src=url;
+  var box=el('div','vid'),v=playerVideo();v.muted=false;try{v.volume=1}catch(e){}v.src=url;
   box.appendChild(v);document.body.appendChild(box);VID={box:box,v:v,t0:Date.now()};atualizarAmbiente();v.onended=fecharVideo;v.onerror=fecharVideo;
   // vigia: se o vídeo travar (internet lenta) por 15 s, a tela cheia fecha e o cronômetro volta
   var vigia=function(){if(!VID||VID.v!==v)return;clearTimeout(VID.t);VID.t=setTimeout(function(){if(VID&&VID.v===v&&!(ses&&ses.status==='pausada'))fecharVideo()},15000)};
@@ -422,6 +438,7 @@ async function carregar(){
   }
   if(!offOk){try{var tg=await sb.rpc('agora');if(tg.data){off=Date.parse(tg.data)-Date.now();offOk=true}}catch(e){}}
   var antes=ses,depois=r.data;
+  if(antes&&antes.status!=='aguardando'&&!depois)FIM={r:rem()};else if(depois)FIM=null;
   if(depois&&depois.status==='em_jogo')recuperarSons(depois);
   verAvaliacao(antes,depois);
   if(antes&&(!depois||depois.status==='aguardando'))pararAmbiente();
@@ -436,7 +453,7 @@ async function carregar(){
   render();
   if(ovAberto==='dicas'&&$('ovb').dataset.n!=String(lib.length))abrirDicas();
 }
-function rem(){if(!ses)return sala.duracao_segundos;var b=ses.restante_base;if(ses.status==='em_jogo'&&ses.retomou_em)b-=(Date.now()+off-Date.parse(ses.retomou_em))/1000;return Math.max(0,Math.round(b))}
+function rem(){if(!ses)return FIM?FIM.r:sala.duracao_segundos;var b=ses.restante_base;if(ses.status==='em_jogo'&&ses.retomou_em)b-=(Date.now()+off-Date.parse(ses.retomou_em))/1000;return Math.max(0,Math.round(b))}
 function draw(){var r=rem();$('timer').textContent=fmt(r);$('timer').className='timer'+(ses&&ses.status==='em_jogo'&&r<=300?' low':'');
   var tot=ses?ses.duracao_segundos:sala.duracao_segundos;$('pg').style.width=(ses?Math.min(100,(tot-r)/tot*100):0)+'%';
   if(bal.length)pintaBaloes();
@@ -478,7 +495,7 @@ function render(){
   $('sala').textContent=sala.nome;
   var st=ses?ses.status:'aguardando';
   document.body.classList.toggle('esperando',st==='aguardando');
-  $('state').textContent=st==='em_jogo'?'Em jogo':st==='pausada'?'Jogo pausado':'Aguardando início';
+  $('state').textContent=st==='em_jogo'?'Em jogo':st==='pausada'?'Jogo pausado':(FIM?'Jogo encerrado':'Aguardando início');
   if(st==='aguardando'){
     var w=el('div','box');
     if(sala.logo_url){var lg=el('img','slogo');lg.src=sala.logo_url;lg.alt='Logo';w.appendChild(lg)}

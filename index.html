@@ -1200,9 +1200,9 @@ tbody tr:hover td { background: #f4f4ff !important; }
     </div>
     <!-- [v74.75] Aceite de consentimento LGPD na venda — ao marcar, dispara mensagem ao cliente -->
     <div style="padding:0 16px 6px">
-      <label for="mVConsent" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:10px;background:rgba(37,211,102,.06);border:1px solid rgba(37,211,102,.25);border-radius:var(--rsm)">
-        <input type="checkbox" id="mVConsent" onchange="_dispararConsentLGPD('venda')" style="width:18px;height:18px;margin-top:1px;cursor:pointer;flex-shrink:0">
-        <span style="font-size:12px;color:var(--text2);line-height:1.5">📱 O cliente <strong>aceita receber mensagens</strong> sobre a reserva/jogo (confirmação, lembrete e avisos), conforme a <strong>LGPD</strong>. Ao marcar, enviaremos uma mensagem para o cliente confirmar. Pode cancelar respondendo "SAIR".</span>
+      <label for="mVConsent" id="mVConsentRow" style="display:flex;align-items:center;gap:14px;cursor:pointer;padding:16px;min-height:64px;background:rgba(37,211,102,.08);border:2px solid rgba(37,211,102,.4);border-radius:var(--rsm)">
+        <input type="checkbox" id="mVConsent" onchange="_dispararConsentLGPD('venda')" style="width:30px;height:30px;cursor:pointer;flex-shrink:0">
+        <span style="font-size:14px;color:var(--text2);line-height:1.5">📱 O cliente <strong>aceita receber mensagens</strong> sobre a reserva/jogo (confirmação, lembrete e avisos), conforme a <strong>LGPD</strong>. Pode cancelar respondendo "SAIR".</span>
       </label>
     </div>
     <div class="mf">
@@ -16853,6 +16853,8 @@ function _dispararConsentLGPD(contexto){
   const chkId = contexto==='jogador' ? 'addJogConsent' : 'mVConsent';
   const chk = el(chkId);
   if(!chk || !chk.checked) return; // só dispara ao MARCAR (não ao desmarcar)
+  // [v117] Na venda do PDV o aceite é só registrado (sem abrir o WhatsApp), para o balcão ser rápido.
+  if(contexto==='venda'){ try{ if(typeof registrarAuditoria==='function') registrarAuditoria('LGPD_ACEITE_PRESENCIAL_PDV','Aceite de mensagens marcado no PDV (venda)',UA?.id); }catch(_){} return; }
   // Descobre o cliente selecionado
   let cli=null;
   if(contexto==='venda'){
@@ -28514,7 +28516,7 @@ function runFinancialTests() {
         if((c&&c.conflito)||vendaNoHorario){m.style.color='#dc2626';m.textContent='O prazo venceu e o horário '+hm(r.inicio)+' já foi ocupado. Combine outro horário com o cliente.';return;}
       }catch(e){m.style.color='#dc2626';m.textContent='Sem conexão para conferir o horário. Tente de novo.';return;}
     }
-    window._rsvAtual={id:r.id,codigo:r.codigo,sala_id:String(r.sala_id),inicio:hm(r.inicio),nome:r.nome,telefone:r.telefone,jogadores:r.jogadores,valor:Number(r.valor),em:Date.now()};
+    window._rsvAtual={id:r.id,codigo:r.codigo,sala_id:String(r.sala_id),inicio:hm(r.inicio),nome:r.nome,telefone:r.telefone,jogadores:r.jogadores,valor:Number(r.valor),aceite_whatsapp:!!r.aceite_whatsapp,aceite_termos:!!r.aceite_termos_em,em:Date.now()};
     CM('mRsvOnline');
     abrirVenda(r.sala_id,hm(r.inicio));
     setTimeout(function(){
@@ -28654,8 +28656,9 @@ function runFinancialTests() {
           var c=await rpc('reserva_erp_conflito',{p_unidade:uid(),p_sala:String(_vCtx.sId),p_data:hoje(),p_hora:_vCtx.h,p_excluir:r?r.id:null});
           if(c&&c.ok&&c.conflito){
             var k=c.conflito;
-            if(!confirm('⚠️ Existe uma reserva online neste horário:\n'+k.inicio+' · '+k.nome+' · código '+k.codigo+'\n\nVender mesmo assim pode gerar dois grupos na mesma sala. Continuar?'))return;
-            registrarAuditoria('VENDA_SOBRE_RESERVA_ONLINE','Venda no horário da reserva online '+k.codigo,UA.id);
+            registrarAuditoria('VENDA_BLOQUEADA_FILA','Venda bloqueada: horário na fila online ('+k.codigo+')',UA.id);
+            pdvAlerta('Este horário está na fila online:<br><b>'+san(k.nome)+'</b> · código <b>'+san(k.codigo)+'</b> · '+san(k.inicio)+'.<br><br>Receba o pagamento dessa pessoa em <b>Reservas online</b>. Se ela desistiu, cancele a reserva lá antes de vender.','⛔ HORÁRIO NA FILA','📱');
+            return;
           }
         }catch(e){/* sem conexão: segue como antes */}
       }
@@ -29032,4 +29035,277 @@ function runFinancialTests() {
   console.log('🔒 [INTEGRIDADE v115] Programação das reservas online (por unidade e sala)');
 })();
   </script>
+
+<script>
+/* [v117] 16/12/2026: PDV x fila online — sem duplicidade, pagamento só após confirmar, aceite da TV já vem pronto,
+   cancelamento em cascata. Bloco separado: se falhar, o resto do ERP continua como estava. */
+(function(){
+  'use strict';
+  function tok(){return (window._unidadeSession&&window._unidadeSession.access_token)||SUPA_KEY;}
+  function hdr(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+tok(),'Content-Type':'application/json'};}
+  async function rpc(nome,args){
+    var r=await fetch(SUPA_URL+'/rest/v1/rpc/'+nome,{method:'POST',headers:hdr(),body:JSON.stringify(args)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }
+  async function rest(path){
+    var r=await fetch(SUPA_URL+'/rest/v1/'+path,{method:'GET',headers:hdr()});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    var t=await r.text();return t?JSON.parse(t):null;
+  }
+  function uid(){var u=pdvUID();return u==null?null:parseInt(u,10);}
+  function tirarFaixa(){var d=el('mVFila');if(d)d.remove();window._filaConflito=null;}
+  function doTermo(show){var row=el('mVConsentRow');if(row&&row.parentNode)row.parentNode.style.display=show?'':'none';var n=el('mVTermoOk');if(n)n.remove();}
+
+  async function checarFila(sId,h){
+    var r=window._rsvAtual;
+    var propria=r&&String(r.sala_id)===String(sId)&&r.inicio===h;
+    if(propria){
+      doTermo(false);
+      var cons=el('mVConsent');if(cons)cons.checked=!!r.aceite_whatsapp;
+      var d=document.createElement('div');d.id='mVTermoOk';
+      d.style.cssText='margin:6px 16px 0;padding:8px 10px;border-radius:var(--rsm);background:rgba(37,211,102,.1);border:1px solid rgba(37,211,102,.35);font-size:12px';
+      d.textContent='✅ Termos aceitos na reserva online'+(r.aceite_whatsapp?' · aceitou mensagens por WhatsApp':'')+'.';
+      var t=el('mVT');if(t&&t.parentNode&&t.parentNode.parentNode)t.parentNode.parentNode.insertBefore(d,t.parentNode.nextSibling);
+      return;
+    }
+    if(_vCtx&&_vCtx.avulsa)return;
+    var c;
+    try{c=await rpc('reserva_erp_conflito',{p_unidade:uid(),p_sala:String(sId),p_data:hoje(),p_hora:h,p_excluir:null});}
+    catch(e){toast('Não consegui conferir a fila online agora. Confirme em Reservas online antes de vender.','warn');return;}
+    if(!(c&&c.ok&&c.conflito))return;
+    var k=c.conflito;window._filaConflito=k;
+    var b=document.createElement('div');b.id='mVFila';
+    b.style.cssText='margin:12px 16px 0;padding:12px;border-radius:var(--rsm);background:rgba(239,68,68,.12);border:2px solid var(--danger);color:var(--danger);font-size:13px;font-weight:600;line-height:1.5';
+    b.innerHTML='⛔ <b>Horário na fila online.</b><br>'+san(k.nome)+' · código '+san(k.codigo)+' · '+san(k.inicio)+'<br><span style="font-weight:400">Receba o pagamento dessa pessoa em Reservas online. Se ela desistiu, cancele a reserva lá antes de vender.</span><br><button class="btn bp bsm" style="margin-top:8px" onclick="CM(\'mVenda\');rsvAbrir()">📱 Abrir Reservas online</button>';
+    var t2=el('mVT');if(t2&&t2.parentNode&&t2.parentNode.parentNode)t2.parentNode.parentNode.insertBefore(b,t2.parentNode.nextSibling);
+    var btn=el('btnCV');if(btn)btn.disabled=true;
+  }
+  if(typeof abrirVenda==='function'){
+    var _ab=abrirVenda;
+    abrirVenda=function(sId,h){
+      tirarFaixa();doTermo(true);
+      var rv=_ab.apply(this,arguments);
+      try{checarFila(sId,h);}catch(e){}
+      return rv;
+    };
+  }
+  if(typeof fecharModalVenda==='function'){
+    var _fm=fecharModalVenda;
+    fecharModalVenda=function(){tirarFaixa();doTermo(true);return _fm.apply(this,arguments);};
+  }
+
+  if(typeof addPgto==='function'){
+    var _ap=addPgto;
+    addPgto=function(){
+      if(window._filaConflito){
+        pdvAlerta('Este horário está na fila online. Não é possível receber pagamento aqui. Use <b>Reservas online</b>.','⛔ HORÁRIO NA FILA','📱');
+        return;
+      }
+      var met=ev('pgMetodo'),vl=parseFloat(ev('pgValor'))||0;
+      if(vl>0&&met&&met!=='dinheiro'&&met!=='credito_cliente'){
+        var nome={pix:'PIX',cartao_debito:'cartão de débito',cartao_credito:'cartão de crédito'}[met]||met;
+        if(!confirm('Confirme: o pagamento de '+fM(vl)+' no '+nome+' já foi RECEBIDO e aprovado?\n\nSó toque em OK depois de ver a confirmação.'))return;
+      }
+      return _ap.apply(this,arguments);
+    };
+  }
+
+  async function cancelarReservaLigada(vendaId){
+    var l=await rest('reservas_online?select=id,codigo,status&venda_id=eq.'+encodeURIComponent(String(vendaId)));
+    if(!l||!l.length)return;
+    for(var i=0;i<l.length;i++){
+      var r=l[i];if(r.status==='cancelada')continue;
+      var x=await rpc('reserva_erp_cancelar',{p_id:r.id,p_motivo:'venda cancelada: '+((UA&&UA.nome)||'')});
+      if(x&&x.ok){toast('📱 Reserva online '+r.codigo+' também cancelada.','success');registrarAuditoria('RESERVA_ONLINE_CANCELADA_COM_VENDA','Reserva '+r.codigo+' cancelada junto com a venda '+vendaId,UA.id);}
+      else toast('⚠️ Venda cancelada, mas a reserva online '+r.codigo+' continua ativa: '+((x&&x.erro)||'erro')+'. Cancele em Reservas online.','warn');
+    }
+  }
+  if(typeof _executarCancelConfirmado==='function'){
+    var _ec=_executarCancelConfirmado;
+    _executarCancelConfirmado=function(id){
+      var res=_ec.apply(this,arguments);
+      try{cancelarReservaLigada(id).catch(function(){toast('⚠️ Venda cancelada. Não consegui conferir a reserva online ligada; confira em Reservas online.','warn');});}catch(e){}
+      return res;
+    };
+  }
+  window.__v117={checarFila:checarFila,cancelarReservaLigada:cancelarReservaLigada};
+  console.log('🔒 [v117] PDV x fila online: sem duplicidade');
+})();
+/* [v118] 16/12/2026: janela do atendente quando o cliente passa de 5 min do horário previsto.
+   O sistema pergunta: cliente chegou / esperar mais 5 min / cancelar e gerar voucher. Quem decide é o atendente.
+   Bloco separado e aditivo: reaproveita _jogoEfetivar, _liberarSlotNoShow, _registrarAnaliseADM, _v74_abrirModalDevolucao
+   e reserva_erp_voucher_emitir. Se falhar, o resto do ERP continua como estava. */
+(function(){
+  'use strict';
+  var LIMITE_MIN=5, JANELA_MAX=45, ESPERAS=[1,3,5], TICK_MS=20000;
+  var adiar={}, ocupado=false;
+  try{var _s=sessionStorage.getItem('v118_adiar');if(_s)adiar=JSON.parse(_s)||{};}catch(e){}
+  function salvar(){try{sessionStorage.setItem('v118_adiar',JSON.stringify(adiar));}catch(e){}}
+  function tok(){return (window._unidadeSession&&window._unidadeSession.access_token)||SUPA_KEY;}
+  function hdr(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+tok(),'Content-Type':'application/json'};}
+  async function rpc(nome,args){
+    var r=await fetch(SUPA_URL+'/rest/v1/rpc/'+nome,{method:'POST',headers:hdr(),body:JSON.stringify(args)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }
+  async function rest(path){
+    var r=await fetch(SUPA_URL+'/rest/v1/'+path,{method:'GET',headers:hdr()});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    var t=await r.text();return t?JSON.parse(t):null;
+  }
+  function chave(sId,h){return String(sId)+'|'+h+'|'+hoje();}
+  function minDe(h){var p=String(h||'').split(':');return (parseInt(p[0],10)||0)*60+(parseInt(p[1],10)||0);}
+  function agoraMin(){var d=new Date();return d.getHours()*60+d.getMinutes();}
+  function achar(sId,h){
+    var hj=hoje();
+    var venda=(DB.vendas||[]).find(function(v){return String(v.salaId)===String(sId)&&v.horario===h&&v.data===hj&&v.status==='confirmado';});
+    var reserva=(DB.eventos||[]).find(function(e){return e.tipo==='reserva'&&e.status!=='cancelado'&&e.data===hj&&e.hora===h&&evTemSala(e,sId);});
+    var o=venda||reserva;
+    return o?{venda:venda||null,reserva:reserva||null,ocupante:o}:null;
+  }
+  function pago(o){
+    var a=(o.pagamentos||[]).reduce(function(s,p){return s+(p.valor||0);},0);
+    var b=(DB.pagamentosEventos||[]).filter(function(p){return p.eventoId===o.id;}).reduce(function(s,p){return s+p.valor;},0);
+    return a+b;
+  }
+  function nomeDe(o){return o.clienteNome||o.nomeReserva||((o.clienteId&&(DB.clientes||[]).find(function(c){return c.id===o.clienteId;}))||{}).nome||'Cliente';}
+  function resolvido(o){return !!(o._jogoEfetivado||o.statusJogo==='concluido'||o.statusJogo==='no_show'||o.statusJogo==='atrasado'||o._atrasoMin>0);}
+  function proximoJogo(sId,h){
+    var hj=hoje(),ini=minDe(h),melhor=null;
+    function testa(hh,nome){var m=minDe(hh);if(m>ini&&(!melhor||m<melhor.m))melhor={m:m,h:hh,nome:nome};}
+    (DB.vendas||[]).forEach(function(v){if(String(v.salaId)===String(sId)&&v.data===hj&&v.status==='confirmado'&&v.horario&&!resolvido(v))testa(v.horario,nomeDe(v));});
+    (DB.eventos||[]).forEach(function(e){if(e.tipo==='reserva'&&e.status!=='cancelado'&&e.data===hj&&e.hora&&evTemSala(e,sId)&&!resolvido(e))testa(e.hora,nomeDe(e));});
+    return melhor;
+  }
+  function fechar(){var d=document.getElementById('mV118Atraso');if(d)d.remove();ocupado=false;}
+
+  var C={roxo:'#4C1D95',roxo2:'#5B21B6',ouro:'#C9A227',fundo:'#FBFAFD',borda:'#DCD1EC',texto:'#2E1065',suave:'#5B5168'};
+  function botao(id,rotulo,cor,corTxt,onclick,borda){
+    return '<button type="button" id="'+id+'" onclick="'+onclick+'" style="width:100%;padding:13px 14px;margin-top:8px;border-radius:10px;border:2px solid '+(borda||cor)+';background:'+cor+';color:'+corTxt+';font-size:15px;font-weight:700;cursor:pointer;text-align:left">'+rotulo+'</button>';
+  }
+  function moldura(corpo){
+    var d=document.getElementById('mV118Atraso');
+    if(!d){d=document.createElement('div');d.id='mV118Atraso';d.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(46,16,101,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit';document.body.appendChild(d);}
+    d.innerHTML='<div style="background:'+C.fundo+';color:'+C.texto+';border:2px solid '+C.ouro+';border-radius:16px;max-width:460px;width:100%;padding:18px 18px 16px;box-shadow:0 12px 40px rgba(46,16,101,.35)">'+corpo+'</div>';
+  }
+
+  function abrir(sId,h,atraso){
+    var a=achar(sId,h);if(!a)return;
+    var o=a.ocupante,s=(DB.salas||[]).find(function(x){return String(x.id)===String(sId);})||{};
+    var total=pago(o),prox=proximoJogo(sId,h);
+    ocupado=true;
+    var caixaProx=prox
+      ?'<div style="background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;border-radius:10px;padding:10px;margin-top:10px;font-size:13px">⚠️ <b>Tem jogo depois:</b> '+san(prox.h)+' · '+san(prox.nome)+'.<br>Esperar mais atrasa esse grupo.</div>'
+      :'<div style="background:#DCFCE7;border:1px solid #16A34A;color:#14532D;border-radius:10px;padding:10px;margin-top:10px;font-size:13px">✅ <b>Não há jogo marcado depois</b> nesta sala, no ERP. Dá para esperar mais um pouco.</div>';
+    var corpo=
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><img src="reserva-img/logo-exit.png" alt="" style="height:30px;width:auto">'
+      +'<div style="font-size:18px;font-weight:800;color:'+C.roxo2+'">⏰ Cliente atrasado</div></div>'
+      +'<div style="font-size:14px;line-height:1.5"><b>'+(s.emoji||'🚪')+' '+san(s.nome||'Sala')+'</b> · horário previsto <b>'+san(h)+'</b><br>'
+      +'Cliente: <b>'+san(nomeDe(o))+'</b> · já passaram <b>'+atraso+' min</b><br>'
+      +'Pagamento: <b style="color:'+(total>0.01?'#15803D':'#B91C1C')+'">'+(total>0.01?'pago '+fM(total):'sem pagamento')+'</b></div>'
+      +caixaProx
+      +botao('v118Chegou','✅ Cliente chegou — iniciar o jogo','#16A34A','#fff',"__v118.chegou('"+sId+"','"+h+"')")
+      +'<div style="font-size:13px;font-weight:700;margin-top:10px;color:'+C.roxo2+'">⏳ Esperar mais:</div>'
+      +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px">'
+      +ESPERAS.map(function(m){return '<button type="button" id="v118Esperar'+m+'" onclick="__v118.esperar(\''+sId+'\',\''+h+'\','+m+')" style="padding:12px 6px;border-radius:10px;border:2px solid '+C.roxo2+';background:'+C.roxo2+';color:#fff;font-size:15px;font-weight:700;cursor:pointer">'+m+' min</button>';}).join('')
+      +'</div>'
+      +botao('v118Cancelar',total>0.01?'🚫 Cancelar e gerar voucher':'🚫 Cancelar o horário (sem pagamento)','#fff','#B91C1C',"__v118.pedirCancelar('"+sId+"','"+h+"')",'#B91C1C')
+      +'<div style="font-size:11px;color:'+C.suave+';margin-top:10px;line-height:1.4">O horário é uma previsão. Quem decide é o atendente: ao tocar em um botão, o sistema registra quem decidiu.</div>';
+    moldura(corpo);
+  }
+
+  function esperar(sId,h,min){
+    min=parseInt(min,10);if(ESPERAS.indexOf(min)<0)min=ESPERAS[ESPERAS.length-1];
+    adiar[chave(sId,h)]=Date.now()+min*60000;salvar();
+    try{registrarAuditoria('ATRASO_ESPERAR','Atendente '+(UA&&UA.nome)+' decidiu esperar mais '+min+' min · sala '+sId+' · '+h,UA.id,{sId:sId,h:h});}catch(e){}
+    fechar();toast('⏳ Vou perguntar de novo daqui a '+min+' min.','success');
+  }
+  function chegou(sId,h){
+    fechar();
+    if(typeof _jogoEfetivar==='function')_jogoEfetivar(sId,h);
+  }
+  function pedirCancelar(sId,h){
+    var a=achar(sId,h);if(!a){fechar();return;}
+    var total=pago(a.ocupante);
+    var corpo=
+      '<div style="font-size:18px;font-weight:800;color:#B91C1C;margin-bottom:8px">🚫 Confirmar cancelamento</div>'
+      +'<div style="font-size:14px;line-height:1.5">'+san(nomeDe(a.ocupante))+' · '+san(h)+'<br>'
+      +(total>0.01?'O horário volta a ficar livre e o valor pago (<b>'+fM(total)+'</b>) vira <b>voucher de 90 dias</b>, só nesta unidade. Sem dinheiro de volta.':'Sem pagamento: o horário volta a ficar livre e a ocorrência vai para análise do ADM.')+'</div>'
+      +'<div id="v118Msg" style="font-size:13px;color:#B91C1C;margin-top:8px;min-height:16px"></div>'
+      +botao('v118Confirma','Sim, cancelar'+(total>0.01?' e gerar voucher':''),'#B91C1C','#fff',"__v118.cancelar('"+sId+"','"+h+"')")
+      +botao('v118Volta','Voltar',C.fundo,C.roxo2,"__v118.voltar('"+sId+"','"+h+"')",C.borda);
+    moldura(corpo);
+  }
+  function erro(t){var m=document.getElementById('v118Msg');if(m)m.textContent=t;var b=document.getElementById('v118Confirma');if(b)b.disabled=false;}
+  async function cancelar(sId,h){
+    var b=document.getElementById('v118Confirma');if(b)b.disabled=true;
+    var a=achar(sId,h);
+    if(!a){fechar();return;}
+    var o=a.ocupante;
+    if(resolvido(o)){toast('Este horário já foi resolvido por outro atendente.','warn');fechar();return;}
+    var total=pago(o);
+    if(total<=0.01){
+      _registrarAnaliseADM(o,sId,h,'no_show_sem_pagamento','Cliente passou de '+LIMITE_MIN+' min, sem pagamento — cancelado pelo atendente');
+      _liberarSlotNoShow(sId,h,o);fechar();renderPage();
+      toast('🚫 Horário cancelado. Enviado para análise do ADM.','warn');return;
+    }
+    var lig=null;
+    if(a.venda){
+      try{var l=await rest('reservas_online?select=id,codigo,status&venda_id=eq.'+encodeURIComponent(String(a.venda.id)));
+        lig=(l||[]).find(function(r){return r.status!=='cancelada';})||null;}
+      catch(e){erro('Sem conexão com o servidor. Nada foi cancelado. Tente de novo.');return;}
+    }
+    if(lig){
+      var x;
+      try{x=await rpc('reserva_erp_voucher_emitir',{p_reserva:lig.id,p_usuario:(UA&&UA.nome)||null});}
+      catch(e){erro('Sem conexão com o servidor. Nada foi cancelado. Tente de novo.');return;}
+      if(!x||!x.ok){erro((x&&x.erro)||'Não foi possível emitir o voucher. Nada foi cancelado.');return;}
+      _liberarSlotNoShow(sId,h,o);
+      try{registrarAuditoria('ATRASO_CANCELADO_VOUCHER','Atraso: '+nomeDe(o)+' · '+h+' · voucher '+x.voucher.codigo+' · '+fM(x.voucher.valor),UA.id,{sId:sId,h:h});}catch(e){}
+      var v=x.voucher;
+      moldura('<div style="font-size:18px;font-weight:800;color:#15803D;margin-bottom:8px">✅ Voucher gerado</div>'
+        +'<div style="text-align:center;border:2px dashed '+C.ouro+';border-radius:12px;padding:14px;margin:6px 0"><div style="font-family:monospace;font-size:32px;font-weight:800;letter-spacing:5px;color:'+C.roxo2+'">'+san(v.codigo)+'</div>'
+        +'<div style="font-size:14px;margin-top:4px"><b>'+san(v.nome||nomeDe(o))+'</b> · '+fM(v.valor)+'</div>'
+        +(v.validade?'<div style="font-size:12px;color:'+C.suave+'">Válido até '+san(String(v.validade).slice(0,10).split('-').reverse().join('/'))+'</div>':'')+'</div>'
+        +'<div style="font-size:12px;color:'+C.suave+'">Passe o código ao cliente. O horário voltou a ficar livre. O voucher também pode ser impresso em Reservas online.</div>'
+        +botao('v118Ok','Fechar',C.roxo2,'#fff',"__v118.fechar()"));
+      renderPage();return;
+    }
+    // Sem reserva online ligada: usa o caminho de devolução que já existe, com "crédito para próxima reserva" já marcado
+    fechar();
+    _v74_abrirModalDevolucao({
+      eventoId:o.id,valorSugerido:total,motivo_auto:'no_show',clienteNome:nomeDe(o),unidadeId:o.unidadeId,
+      onConfirm:function(){_liberarSlotNoShow(sId,h,o);renderPage();}
+    });
+    setTimeout(function(){var sel=document.getElementById('v74DevMetodo');if(sel){sel.value='credito_proxima';if(sel.onchange)sel.onchange();}},80);
+  }
+  function voltar(sId,h){var a=achar(sId,h);if(!a){fechar();return;}abrir(sId,h,Math.max(LIMITE_MIN,agoraMin()-minDe(h)));}
+
+  function tick(){
+    try{
+      if(ocupado||document.getElementById('mV118Atraso'))return;
+      if(typeof DB==='undefined'||typeof UA==='undefined'||!UA||!UA.id)return;
+      var hj=hoje(),agora=agoraMin(),achado=null,visto={};
+      (DB.salas||[]).forEach(function(s){
+        function cand(h){
+          var k=chave(s.id,h);if(visto[k])return;visto[k]=1;
+          var atraso=agora-minDe(h);
+          if(atraso<LIMITE_MIN||atraso>JANELA_MAX)return;
+          if(adiar[k]&&adiar[k]>Date.now())return;
+          var a=achar(s.id,h);if(!a||resolvido(a.ocupante))return;
+          if(!achado||atraso>achado.atraso)achado={sId:s.id,h:h,atraso:atraso};
+        }
+        (DB.vendas||[]).forEach(function(v){if(String(v.salaId)===String(s.id)&&v.data===hj&&v.status==='confirmado'&&v.horario)cand(v.horario);});
+        (DB.eventos||[]).forEach(function(e){if(e.tipo==='reserva'&&e.status!=='cancelado'&&e.data===hj&&e.hora&&evTemSala(e,s.id))cand(e.hora);});
+      });
+      if(achado)abrir(achado.sId,achado.h,achado.atraso);
+    }catch(e){console.warn('[v118] tick:',e);}
+  }
+  window.__v118={tick:tick,abrir:abrir,esperar:esperar,chegou:chegou,pedirCancelar:pedirCancelar,cancelar:cancelar,voltar:voltar,fechar:fechar,_adiar:adiar};
+  setInterval(tick,TICK_MS);setTimeout(tick,8000);
+  console.log('⏰ [v118] janela do atendente aos +5 min');
+})();
+
+</script>
 </body></html>

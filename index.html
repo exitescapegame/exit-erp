@@ -28940,7 +28940,7 @@ function runFinancialTests() {
     // 4) Avisos aos clientes pelo WhatsApp do Keyo
     var ROT={cancelada:'Reserva cancelada pelo balcão',sala_fechada:'Sala fechada ou horário bloqueado (cliente já tinha reserva)',atraso:'Atraso da loja'};
     h+='<div style="'+box+'"><div style="font-weight:700;margin-bottom:6px">4. Avisos aos clientes (WhatsApp do Keyo)</div>'
-      +'<div style="font-size:12px;color:var(--text2);margin-bottom:8px">Todos começam <b>desligados</b>. Só quem informou WhatsApp e aceitou receber mensagem entra; cada cliente recebe cada aviso uma vez. Ao ligar, só valem fatos novos (não avisa o que já passou).</div>';
+      +'<div style="font-size:12px;color:var(--text2);margin-bottom:8px">Todos começam <b>desligados</b>. Só recebe quem informou um WhatsApp válido na reserva (aviso sobre a própria reserva, sem promoção); cada cliente recebe cada aviso uma vez. Promoções só podem ir para quem marcou o quadrinho de novidades. Ao ligar, só valem fatos novos (não avisa o que já passou).</div>';
     ['cancelada','sala_fechada','atraso'].forEach(function(tp){
       var a=_rpAv.find(function(x){return x.tipo===tp;});if(!a)return;
       h+='<div style="border-top:1px solid var(--border2);padding:8px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>'+ROT[tp]+'</b>'

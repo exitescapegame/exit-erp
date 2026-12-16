@@ -29139,7 +29139,7 @@ function runFinancialTests() {
 (function(){
   'use strict';
   var LIMITE_MIN=5, JANELA_MAX=45, ESPERAS=[1,3,5], TICK_MS=20000;
-  var adiar={}, ocupado=false;
+  var adiar={}, ocupado=false, cancelando=false, atual=null, tela='';
   try{var _s=sessionStorage.getItem('v118_adiar');if(_s)adiar=JSON.parse(_s)||{};}catch(e){}
   function salvar(){try{sessionStorage.setItem('v118_adiar',JSON.stringify(adiar));}catch(e){}}
   function tok(){return (window._unidadeSession&&window._unidadeSession.access_token)||SUPA_KEY;}
@@ -29178,7 +29178,7 @@ function runFinancialTests() {
     (DB.eventos||[]).forEach(function(e){if(e.tipo==='reserva'&&e.status!=='cancelado'&&e.data===hj&&e.hora&&evTemSala(e,sId)&&!resolvido(e))testa(e.hora,nomeDe(e));});
     return melhor;
   }
-  function fechar(){var d=document.getElementById('mV118Atraso');if(d)d.remove();ocupado=false;}
+  function fechar(){var d=document.getElementById('mV118Atraso');if(d)d.remove();ocupado=false;cancelando=false;tela='';}
 
   var C={roxo:'#4C1D95',roxo2:'#5B21B6',ouro:'#C9A227',fundo:'#FBFAFD',borda:'#DCD1EC',texto:'#2E1065',suave:'#5B5168'};
   function botao(id,rotulo,cor,corTxt,onclick,borda){
@@ -29194,13 +29194,14 @@ function runFinancialTests() {
     var a=achar(sId,h);if(!a)return;
     var o=a.ocupante,s=(DB.salas||[]).find(function(x){return String(x.id)===String(sId);})||{};
     var total=pago(o),prox=proximoJogo(sId,h);
-    ocupado=true;
+    ocupado=true;atual={sId:sId,h:h};tela='abrir';
     var caixaProx=prox
       ?'<div style="background:#FEF3C7;border:1px solid #F59E0B;color:#78350F;border-radius:10px;padding:10px;margin-top:10px;font-size:13px">⚠️ <b>Tem jogo depois:</b> '+san(prox.h)+' · '+san(prox.nome)+'.<br>Esperar mais atrasa esse grupo.</div>'
       :'<div style="background:#DCFCE7;border:1px solid #16A34A;color:#14532D;border-radius:10px;padding:10px;margin-top:10px;font-size:13px">✅ <b>Não há jogo marcado depois</b> nesta sala, no ERP. Dá para esperar mais um pouco.</div>';
     var corpo=
       '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><img src="reserva-img/logo-exit.png" alt="" style="height:30px;width:auto">'
-      +'<div style="font-size:18px;font-weight:800;color:'+C.roxo2+'">⏰ Cliente atrasado</div></div>'
+      +'<div style="font-size:18px;font-weight:800;color:'+C.roxo2+'">⏰ Cliente atrasado</div>'
+      +'<button type="button" id="v118X" onclick="__v118.esperar(\''+sId+'\',\''+h+'\',5)" title="Fechar: volto a perguntar em 5 min" aria-label="Fechar" style="margin-left:auto;width:34px;height:34px;border-radius:8px;border:1px solid '+C.borda+';background:#fff;color:'+C.roxo2+';font-size:20px;line-height:1;cursor:pointer">×</button></div>'
       +'<div style="font-size:14px;line-height:1.5"><b>'+(s.emoji||'🚪')+' '+san(s.nome||'Sala')+'</b> · horário previsto <b>'+san(h)+'</b><br>'
       +'Cliente: <b>'+san(nomeDe(o))+'</b> · já passaram <b>'+atraso+' min</b><br>'
       +'Pagamento: <b style="color:'+(total>0.01?'#15803D':'#B91C1C')+'">'+(total>0.01?'pago '+fM(total):'sem pagamento')+'</b></div>'
@@ -29211,7 +29212,7 @@ function runFinancialTests() {
       +ESPERAS.map(function(m){return '<button type="button" id="v118Esperar'+m+'" onclick="__v118.esperar(\''+sId+'\',\''+h+'\','+m+')" style="padding:12px 6px;border-radius:10px;border:2px solid '+C.roxo2+';background:'+C.roxo2+';color:#fff;font-size:15px;font-weight:700;cursor:pointer">'+m+' min</button>';}).join('')
       +'</div>'
       +botao('v118Cancelar',total>0.01?'🚫 Cancelar e gerar voucher':'🚫 Cancelar o horário (sem pagamento)','#fff','#B91C1C',"__v118.pedirCancelar('"+sId+"','"+h+"')",'#B91C1C')
-      +'<div style="font-size:11px;color:'+C.suave+';margin-top:10px;line-height:1.4">O horário é uma previsão. Quem decide é o atendente: ao tocar em um botão, o sistema registra quem decidiu.</div>';
+      +'<div style="font-size:11px;color:'+C.suave+';margin-top:10px;line-height:1.4">O horário é uma previsão. Quem decide é o atendente: ao tocar em um botão, o sistema registra quem decidiu. Para sair e mexer no ERP, toque no × (volto a perguntar em 5 min) ou em Esc.</div>';
     moldura(corpo);
   }
 
@@ -29227,18 +29228,36 @@ function runFinancialTests() {
   }
   function pedirCancelar(sId,h){
     var a=achar(sId,h);if(!a){fechar();return;}
-    var total=pago(a.ocupante);
+    var total=pago(a.ocupante);tela='conf';
     var corpo=
       '<div style="font-size:18px;font-weight:800;color:#B91C1C;margin-bottom:8px">🚫 Confirmar cancelamento</div>'
       +'<div style="font-size:14px;line-height:1.5">'+san(nomeDe(a.ocupante))+' · '+san(h)+'<br>'
-      +(total>0.01?'O horário volta a ficar livre e o valor pago (<b>'+fM(total)+'</b>) vira <b>voucher de 90 dias</b>, só nesta unidade. Sem dinheiro de volta.':'Sem pagamento: o horário volta a ficar livre e a ocorrência vai para análise do ADM.')+'</div>'
+      +(total>0.01?'Cliente não compareceu: <b>sem devolução em dinheiro</b>. O horário volta a ficar livre e o valor pago (<b>'+fM(total)+'</b>) vira <b>voucher de 90 dias</b>, só nesta unidade.':'Sem pagamento: o horário volta a ficar livre e a ocorrência vai para análise do ADM.')+'</div>'
+      +(total>0.01?'<div style="background:#F3EEFB;border:1px solid '+C.borda+';color:'+C.texto+';border-radius:10px;padding:10px;margin-top:10px;font-size:12px;line-height:1.5"><b>Regra:</b> dinheiro de volta só em 2 casos: <b>atraso da Exit</b> ou <b>desistência avisada com 1 hora de antecedência</b>. Esses casos não são resolvidos por aqui.</div>':'')
       +'<div id="v118Msg" style="font-size:13px;color:#B91C1C;margin-top:8px;min-height:16px"></div>'
       +botao('v118Confirma','Sim, cancelar'+(total>0.01?' e gerar voucher':''),'#B91C1C','#fff',"__v118.cancelar('"+sId+"','"+h+"')")
       +botao('v118Volta','Voltar',C.fundo,C.roxo2,"__v118.voltar('"+sId+"','"+h+"')",C.borda);
     moldura(corpo);
   }
-  function erro(t){var m=document.getElementById('v118Msg');if(m)m.textContent=t;var b=document.getElementById('v118Confirma');if(b)b.disabled=false;}
+  function erro(t){cancelando=false;var m=document.getElementById('v118Msg');if(m)m.textContent=t;var b=document.getElementById('v118Confirma');if(b)b.disabled=false;}
+  function mostrarVoucher(codigo,nome,valor,validade,motivo){
+    tela='voucher';
+    var dv=validade?String(validade).slice(0,10).split('-').reverse().join('/'):'';
+    moldura('<div style="font-size:18px;font-weight:800;color:#15803D;margin-bottom:8px">✅ Voucher gerado</div>'
+      +'<div style="text-align:center;border:2px dashed '+C.ouro+';border-radius:12px;padding:14px;margin:6px 0"><div style="font-family:monospace;font-size:32px;font-weight:800;letter-spacing:5px;color:'+C.roxo2+'">'+san(codigo)+'</div>'
+      +'<div style="font-size:14px;margin-top:4px"><b>'+san(nome)+'</b> · '+fM(valor)+'</div>'
+      +(dv?'<div style="font-size:14px;font-weight:700;margin-top:4px;color:'+C.roxo+'">Válido até '+san(dv)+'</div>':'')
+      +(motivo?'<div style="font-size:12px;color:'+C.suave+';margin-top:2px">Motivo: '+san(motivo)+'</div>':'')+'</div>'
+      +'<div style="font-size:12px;color:'+C.suave+'">Sem devolução em dinheiro. O horário voltou a ficar livre. Passe o código ao cliente.</div>'
+      +botao('v118Ok','Fechar',C.roxo2,'#fff',"__v118.fechar()"));
+  }
+  function novoCodigo(){
+    var al='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',t='VC';
+    for(var i=0;i<6;i++){var r;try{r=crypto.getRandomValues(new Uint32Array(1))[0];}catch(e){r=Math.floor(Math.random()*4294967296);}t+=al.charAt(r%al.length);}
+    return t;
+  }
   async function cancelar(sId,h){
+    if(cancelando)return;cancelando=true;
     var b=document.getElementById('v118Confirma');if(b)b.disabled=true;
     var a=achar(sId,h);
     if(!a){fechar();return;}
@@ -29264,15 +29283,23 @@ function runFinancialTests() {
       _liberarSlotNoShow(sId,h,o);
       try{registrarAuditoria('ATRASO_CANCELADO_VOUCHER','Atraso: '+nomeDe(o)+' · '+h+' · voucher '+x.voucher.codigo+' · '+fM(x.voucher.valor),UA.id,{sId:sId,h:h});}catch(e){}
       var v=x.voucher;
-      moldura('<div style="font-size:18px;font-weight:800;color:#15803D;margin-bottom:8px">✅ Voucher gerado</div>'
-        +'<div style="text-align:center;border:2px dashed '+C.ouro+';border-radius:12px;padding:14px;margin:6px 0"><div style="font-family:monospace;font-size:32px;font-weight:800;letter-spacing:5px;color:'+C.roxo2+'">'+san(v.codigo)+'</div>'
-        +'<div style="font-size:14px;margin-top:4px"><b>'+san(v.nome||nomeDe(o))+'</b> · '+fM(v.valor)+'</div>'
-        +(v.validade?'<div style="font-size:12px;color:'+C.suave+'">Válido até '+san(String(v.validade).slice(0,10).split('-').reverse().join('/'))+'</div>':'')+'</div>'
-        +'<div style="font-size:12px;color:'+C.suave+'">Passe o código ao cliente. O horário voltou a ficar livre. O voucher também pode ser impresso em Reservas online.</div>'
-        +botao('v118Ok','Fechar',C.roxo2,'#fff',"__v118.fechar()"));
+      mostrarVoucher(v.codigo,v.nome||nomeDe(o),v.valor,v.validade,'Cliente não compareceu');
       renderPage();return;
     }
-    // Sem reserva online ligada: usa o caminho de devolução que já existe, com "crédito para próxima reserva" já marcado
+    // [v119] Sem reserva online ligada: voucher automático (crédito de 90 dias no cadastro do cliente), motivo fixo "Cliente não compareceu", sem PIN
+    var cliId=o.clienteId||(a.venda&&a.venda.clienteId)||null,cr=null;
+    if(cliId&&typeof _v74_adicionarCredito==='function'){
+      try{cr=_v74_adicionarCredito(cliId,total,o.id,'Cliente não compareceu');}catch(e){cr=null;}
+    }
+    if(cr){
+      cr.codigo=novoCodigo();
+      _liberarSlotNoShow(sId,h,o);
+      try{sDB();}catch(e){}
+      try{registrarAuditoria('ATRASO_CANCELADO_VOUCHER','Atraso: '+nomeDe(o)+' · '+h+' · voucher '+cr.codigo+' · '+fM(total)+' · Cliente não compareceu',UA.id,{sId:sId,h:h,creditoId:cr.id});}catch(e){}
+      mostrarVoucher(cr.codigo,nomeDe(o),total,cr.validade,'Cliente não compareceu');
+      renderPage();return;
+    }
+    // Sem cliente cadastrado na venda não há onde guardar o voucher: usa o caminho de devolução que já existia
     fechar();
     _v74_abrirModalDevolucao({
       eventoId:o.id,valorSugerido:total,motivo_auto:'no_show',clienteNome:nomeDe(o),unidadeId:o.unidadeId,
@@ -29281,6 +29308,13 @@ function runFinancialTests() {
     setTimeout(function(){var sel=document.getElementById('v74DevMetodo');if(sel){sel.value='credito_proxima';if(sel.onchange)sel.onchange();}},80);
   }
   function voltar(sId,h){var a=achar(sId,h);if(!a){fechar();return;}abrir(sId,h,Math.max(LIMITE_MIN,agoraMin()-minDe(h)));}
+
+  document.addEventListener('keydown',function(ev){
+    if(ev.key!=='Escape'||!document.getElementById('mV118Atraso')||!atual)return;
+    if(tela==='abrir')esperar(atual.sId,atual.h,5);
+    else if(tela==='conf')voltar(atual.sId,atual.h);
+    else if(tela==='voucher')fechar();
+  });
 
   function tick(){
     try{
@@ -29305,6 +29339,126 @@ function runFinancialTests() {
   window.__v118={tick:tick,abrir:abrir,esperar:esperar,chegou:chegou,pedirCancelar:pedirCancelar,cancelar:cancelar,voltar:voltar,fechar:fechar,_adiar:adiar};
   setInterval(tick,TICK_MS);setTimeout(tick,8000);
   console.log('⏰ [v118] janela do atendente aos +5 min');
+})();
+
+/* [v120] 16/12/2026 — Aviso por WhatsApp sem digitar: botões de um toque para o motivo.
+   Só ACRESCENTA: envolve waEscolherTipo (a janela, o envio, o consentimento e os textos não mudam). */
+(function(){
+  'use strict';
+  if(window.__v120)return;
+  if(typeof waEscolherTipo!=='function'||typeof waAtualizarPreview!=='function')return;
+  var OPCOES={
+    atraso:{rotulo:'Quanto tempo de atraso?',padrao:'10 minutos',itens:['5 minutos','10 minutos','15 minutos','20 minutos','30 minutos'],dica:'Toque no tempo de atraso'},
+    adiantamento:{rotulo:'Motivo',padrao:'',itens:['A sala já está livre'],dica:'Toque para preencher'},
+    cancelamento:{rotulo:'Motivo',padrao:'',itens:['Imprevisto na sala'],dica:'Toque para preencher'}
+  };
+  var anteriores={}; // valores que o próprio botão pôs (para trocar ao mudar de tipo)
+  Object.keys(OPCOES).forEach(function(k){OPCOES[k].itens.forEach(function(t){anteriores[t]=1;});});
+  function motivoEl(){return document.getElementById('waMotivo');}
+  function marcar(){
+    var m=motivoEl(),box=document.getElementById('v120Chips');if(!m||!box)return;
+    [].forEach.call(box.querySelectorAll('button'),function(b){
+      var on=b.getAttribute('data-v')===m.value.trim();
+      b.style.background=on?'#25D366':'#fff';b.style.color=on?'#fff':'#0f7a4f';b.style.borderColor='#25D366';
+    });
+  }
+  function escolher(v){
+    var m=motivoEl();if(!m)return;
+    m.value=v;try{waAtualizarPreview();}catch(e){}
+    marcar();
+  }
+  window.__v120={escolher:escolher};
+  function desenhar(tipo){
+    var m=motivoEl();if(!m)return;
+    var box=document.getElementById('v120Chips');
+    if(!box){
+      box=document.createElement('div');box.id='v120Chips';
+      box.style.cssText='margin:0 0 8px';
+      m.parentNode.insertBefore(box,m);
+      m.addEventListener('input',marcar);
+    }
+    // sem o quadro técnico do modelo ({nome}, {sala}...): a prévia da mensagem já mostra o texto final
+    var tpl=document.getElementById('waTemplateArea');if(tpl)tpl.style.display='none';
+    var lab=m.parentNode.querySelector('label');
+    if(lab){if(!lab.getAttribute('data-orig'))lab.setAttribute('data-orig',lab.textContent);}
+    var o=OPCOES[tipo];
+    if(lab)lab.textContent=o?o.rotulo:lab.getAttribute('data-orig');
+    if(!o){box.innerHTML='';return;}
+    var h='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    o.itens.forEach(function(t){
+      h+='<button type="button" data-v="'+t+'" onclick="__v120.escolher(this.getAttribute(\'data-v\'))" style="padding:12px 16px;min-height:44px;border:2px solid #25D366;border-radius:10px;background:#fff;color:#0f7a4f;font-size:14px;font-weight:700;cursor:pointer">'+t+'</button>';
+    });
+    box.innerHTML=h+'</div>';
+    // preenche sozinho quando o campo está vazio ou ainda tem o valor de um botão do outro tipo
+    var atual=m.value.trim();
+    if(atual===''||anteriores[atual]){m.value=o.padrao;try{waAtualizarPreview();}catch(e){}}
+    marcar();
+  }
+  var orig=window.waEscolherTipo;
+  window.waEscolherTipo=function(tipo){
+    var r=orig.apply(this,arguments);
+    try{desenhar(tipo);}catch(e){}
+    return r;
+  };
+  console.log('📱 [v120] avisos de WhatsApp com botões de um toque');
+})();
+
+/* [v123] 16/12/2026 — Comprovante da venda/reserva para o celular do cliente.
+   Depois que o recibo sai na impressora, aparece um cartão com 1 botão: abre o WhatsApp do atendente
+   com o telefone do cliente e o resumo já escrito. O atendente só toca em enviar. Não envia nada sozinho. */
+(function(){
+  if(window.__v123)return;
+  var orig=window.imprimirRecibo;
+  if(typeof orig!=='function')return;
+  function dig(t){return String(t||'').replace(/\D/g,'');}
+  function fone(t){var d=dig(t);if(d.length===10||d.length===11)d='55'+d;return (d.length>=12&&d.length<=13)?d:'';}
+  function nomeCli(v){var c=v.clienteId?(DB.clientes||[]).find(function(x){return String(x.id)===String(v.clienteId)}):null;return c;}
+  function dataBR(d){var m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?(m[3]+'/'+m[2]+'/'+m[1]):'';}
+  function texto(v){
+    var c=nomeCli(v),s=(DB.salas||[]).find(function(x){return String(x.id)===String(v.salaId)});
+    var u=(DB.unidades||[]).find(function(x){return String(x.id)===String(v.unidadeId)});
+    var prim=String((c&&c.nome)||v.clienteNome||'').trim().split(/\s+/)[0];
+    var L=[];
+    L.push('Olá'+(prim?', '+prim:'')+'! Aqui está o comprovante da sua reserva na Exit Games.');
+    L.push('');
+    if(s)L.push('Sala: '+s.nome);
+    var d=dataBR(v.data);if(d)L.push('Data: '+d);
+    if(v.horario)L.push('Horário: '+v.horario);
+    if(v.qtdJogadores)L.push('Jogadores: '+v.qtdJogadores);
+    if(v.valorTotal!=null)L.push('Total: '+fM(v.valorTotal));
+    var pg={dinheiro:'Dinheiro',cartao_credito:'Cartão de crédito',cartao_debito:'Cartão de débito',pix:'Pix',cortesia:'Cortesia'}[v.canal];
+    if(pg)L.push('Pagamento: '+pg);
+    if(u&&u.nome)L.push('Unidade: '+u.nome+(u.endereco?' — '+u.endereco:''));
+    return L.join('\n');
+  }
+  function fechar(){var d=document.getElementById('v123Card');if(d)d.remove();}
+  function mostrar(v){
+    fechar();
+    var c=nomeCli(v),tel=fone(c&&c.telefone);
+    var d=document.createElement('div');d.id='v123Card';
+    d.style.cssText='position:fixed;right:14px;bottom:14px;z-index:99990;background:#FBFAFD;color:#2E1065;border:2px solid #C9A227;border-radius:14px;padding:12px 14px;max-width:290px;font-family:inherit;box-shadow:0 6px 24px rgba(46,16,101,.25)';
+    d.innerHTML='<div style="font-weight:800;color:#5B21B6;font-size:14px">📲 Enviar comprovante ao cliente</div>'
+      +'<div id="v123Sub" style="font-size:12px;margin:4px 0 8px"></div>'
+      +'<button type="button" id="v123Go" style="width:100%;padding:11px;border:0;border-radius:10px;background:#22a06b;color:#fff;font-weight:800;font-size:14px;cursor:pointer">Abrir WhatsApp</button>'
+      +'<button type="button" id="v123X" style="width:100%;margin-top:6px;padding:7px;border:1.5px solid #d7d7e2;border-radius:10px;background:#fff;color:#5B5168;font-weight:700;font-size:12px;cursor:pointer">Agora não</button>';
+    document.body.appendChild(d);
+    document.getElementById('v123Sub').textContent=tel?('Para '+((c&&c.nome)||'o cliente')+' — o WhatsApp abre com tudo escrito.'):'Cliente sem telefone cadastrado. O WhatsApp abre para você escolher o contato.';
+    document.getElementById('v123X').onclick=fechar;
+    document.getElementById('v123Go').onclick=function(){
+      var url='https://wa.me/'+(tel||'')+'?text='+encodeURIComponent(texto(v));
+      window.open(url,'_blank');fechar();
+    };
+    setTimeout(function(){if(document.getElementById('v123Card')===d)fechar();},45000);
+  }
+  window.imprimirRecibo=function(venda){
+    var r=orig.apply(this,arguments);
+    try{
+      if(venda&&venda.tipo==='escape'&&venda.id&&(DB.vendas||[]).some(function(x){return x.id===venda.id})&&venda.status!=='cancelado')mostrar(venda);
+    }catch(e){}
+    return r;
+  };
+  window.__v123={texto:texto,mostrar:mostrar,fone:fone};
+  console.log('📲 [v123] comprovante para o WhatsApp do cliente');
 })();
 
 </script>

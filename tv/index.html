@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyo - Exit Games</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="claude:search" content="Teste de atendimento de uma tela vertical de recepção com controle pelo celular. A TV mostra um balcão vazio com uma campainha e um código QR. A pessoa lê o código, toca a campainha no celular, um apresentador em vídeo chega ao balcão, se apresenta e mostra uma parede com quatro cartazes de salas de escape game. No celular, a pessoa escolhe a sala e o vídeo toca na TV. Protótipo de totem, quiosque ou TV interativa.">
+<style>
+:root{--roxo:#4b1e78;--roxo2:#6a35a3;--ouro:#f2b705;--creme:#fbf6e6;--texto:#2a1840}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--creme);color:var(--texto);font-family:Poppins,"Segoe UI",Roboto,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+button{font:inherit;cursor:pointer}
+.oculto{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.topo{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.topo h1{font-size:15px;margin:0;color:var(--roxo);font-weight:700}
+.etapa{font-size:13px;background:#fff;border:2px solid var(--ouro);color:var(--roxo);border-radius:999px;padding:4px 12px;text-align:center}
+.botao{background:var(--ouro);color:var(--roxo);border:0;border-radius:999px;padding:14px 26px;font-weight:700;font-size:17px;box-shadow:0 4px 0 #b88900}
+.botao:active{transform:translateY(2px);box-shadow:0 2px 0 #b88900}
+</style>
+<div class="topo">
+  <h1 id="titulo">Keyo · teste de atendimento</h1>
+  <span class="etapa" id="etapa">Escolha esta tela</span>
+</div>
+
+<!-- escolha do papel desta tela -->
+<style>
+.escolha{width:100%;max-width:520px;background:#fff;border:3px solid var(--roxo);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;text-align:center}
+.escolha h2{margin:0;color:var(--roxo);font-size:20px}
+.escolha p{margin:0;font-size:14px;line-height:1.45}
+.escolha .botao{width:100%}
+.escolha .secundario{background:var(--roxo);color:#fff;box-shadow:0 4px 0 #2f1050}
+</style>
+<div class="escolha" id="escolha">
+  <h2>O que é esta tela?</h2>
+  <p>Abra esta página em dois aparelhos, com a mesma conta: um faz o papel da TV da recepção e o outro é o celular do cliente.</p>
+  <button class="botao" id="serTv">Esta tela é a TV</button>
+  <button class="botao secundario" id="serCelular">Este é o celular</button>
+</div>
+
+<!-- TV -->
+<style>
+.palco{container-type:size;position:relative;height:min(calc(100vh - 150px),calc((100vw - 24px)*16/9));aspect-ratio:9/16;min-height:320px;background:#e9dcc0;border:4px solid var(--roxo);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(75,30,120,.25)}
+.palco video,.palco>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.inicio{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 18px 12%;background:linear-gradient(to top,rgba(75,30,120,.85),rgba(75,30,120,0) 58%)}
+.inicio p{color:#fff;text-align:center;font-size:15px;margin:0 0 14px;line-height:1.35}
+.quadro{position:absolute;background:transparent;border:3px solid var(--ouro);border-radius:6px;padding:0;animation:pulsa 1.6s ease-in-out infinite}
+.quadro:hover,.quadro:focus-visible{background:rgba(242,183,5,.22);outline:3px solid #fff}
+@keyframes pulsa{0%,100%{box-shadow:0 0 0 0 rgba(242,183,5,.85)}50%{box-shadow:0 0 0 9px rgba(242,183,5,0)}}
+.faixa{position:absolute;left:4%;right:4%;bottom:3%;background:var(--roxo);color:#fff;border-radius:clamp(8px,1.6cqw,16px);padding:clamp(5px,1.1cqw,12px) clamp(6px,1.3cqw,14px);border:2px solid var(--ouro);display:flex;align-items:center;gap:clamp(7px,1.6cqw,18px)}
+.faixa .txt{flex:1;font-weight:600;font-size:clamp(9px,2.5cqw,27px);line-height:1.25;text-align:left}
+.faixa .txt small{display:block;font-weight:400;opacity:.9;font-size:.82em;margin-top:3px}
+.qr{background:#fff;border-radius:clamp(4px,.8cqw,8px);padding:clamp(3px,.6cqw,7px);line-height:0;flex:none}
+.qr img,.qr svg{width:clamp(52px,14cqw,170px);height:clamp(52px,14cqw,170px);display:block}
+.palco .vitrine{position:absolute;inset:0;opacity:0;transition:opacity .9s ease;pointer-events:none}
+.palco .vitrine.on{opacity:1}
+.palco .vitrine .vfundo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.palco .vitrine .cartazTv{position:absolute;left:8%;top:4.5%;width:84%;height:auto;inset:auto;left:8%;top:4.5%;border:5px solid var(--ouro);border-radius:6px;box-shadow:0 14px 34px rgba(40,15,70,.45);opacity:0;transition:opacity .9s ease;object-fit:fill}
+.palco .vitrine .cartazTv.on{opacity:1}
+.vitrine.on~#balcao .sinoTv{display:none}
+.palco .vitrine .filme{position:absolute;left:5%;right:5%;top:17%;opacity:0;transition:opacity .9s ease}
+.palco .vitrine .filme.on{opacity:1}
+.palco .vitrine .filme p{margin:0 0 3%;text-align:center;color:#fff;font-weight:700;font-size:clamp(15px,2.6vh,24px);text-shadow:0 2px 8px rgba(40,15,70,.7)}
+
+.palco .vitrine .filme.cheio{left:0;right:0;top:0;bottom:0}
+.palco .vitrine .filme.cheio p{display:none}
+.palco .vitrine .filme.cheio video{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;border:0;border-radius:0;box-shadow:none}
+.palco .vitrine .filme video{position:static;width:100%;height:auto;aspect-ratio:848/480;border:5px solid var(--ouro);border-radius:6px;box-shadow:0 14px 34px rgba(40,15,70,.45);background:#000}
+.palco .vitrine .reservaTv{position:absolute;inset:0;background:var(--creme);opacity:0;transition:opacity .9s ease;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.2%;text-align:center;padding:0 7%}
+.palco .vitrine .reservaTv.on{opacity:1}
+.reservaTv .rlogo{width:46%;height:auto;display:block}
+.reservaTv h2{margin:0;color:var(--roxo);font-weight:800;font-size:clamp(20px,6.4cqw,80px);line-height:1.08}
+.reservaTv .rsub{margin:0;color:var(--texto);font-weight:500;font-size:clamp(13px,3.3cqw,42px);line-height:1.25}
+.reservaTv .rqr{background:#fff;border:clamp(3px,.7cqw,9px) solid var(--ouro);border-radius:clamp(8px,2cqw,26px);padding:clamp(6px,1.6cqw,22px);line-height:0}
+.reservaTv .rqr svg{width:clamp(150px,52cqw,640px);height:clamp(150px,52cqw,640px);display:block}
+.reservaTv .rpassos{margin:0;padding:0;list-style:none;display:flex;gap:3%;justify-content:center;width:100%}
+.reservaTv .rpassos li{flex:1;background:var(--roxo);color:#fff;border-radius:clamp(8px,1.8cqw,22px);padding:2.2% 1.5%;font-weight:700;font-size:clamp(11px,2.7cqw,34px);line-height:1.2}
+.reservaTv .rpassos li small{display:block;color:var(--ouro);font-size:.8em;margin-bottom:.25em}
+.reservaTv .rpe{margin:0;color:var(--roxo);font-weight:700;font-size:clamp(11px,2.6cqw,32px)}
+.palco .vitrine .painel{position:absolute;inset:0;background:#fff;overflow:hidden;opacity:0;transition:opacity .9s ease}
+.palco .vitrine .painel.on{opacity:1}
+.palco .vitrine .painel img{position:absolute;left:0;width:100%;display:block}
+.palco .vitrine .painel .pfoto{top:6.77%;object-fit:cover;transform-origin:50% 50%}
+.palco .vitrine .painel.on .pfoto{animation:pzoom 15s ease-out forwards}
+.palco .vitrine .painel .ptxt{top:0;height:100%}
+@keyframes pzoom{from{transform:scale(1)}to{transform:scale(1.09)}}
+@media (prefers-reduced-motion:reduce){.palco .vitrine .painel.on .pfoto{animation:none}}
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+.relogio{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 42%,#7a4bbd 0%,#4b1e78 62%,#3a1663 100%);-webkit-mask:conic-gradient(from 0deg at 50% 42%,transparent var(--ang),#000 var(--ang));mask:conic-gradient(from 0deg at 50% 42%,transparent var(--ang),#000 var(--ang))}
+.relogio.entra{opacity:1;transition:opacity .22s ease}
+.relogio.varre{opacity:1;animation:rvarre .95s cubic-bezier(.55,0,.3,1) forwards}
+.relogio .mostr{position:absolute;left:50%;top:42%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:1.1vh solid var(--ouro);background:repeating-conic-gradient(from -1.5deg,var(--ouro) 0 3deg,transparent 3deg 30deg);-webkit-mask:radial-gradient(circle,transparent 0 58%,#000 59% 100%);box-sizing:border-box}
+.relogio .aro{position:absolute;left:50%;top:42%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:1.1vh solid var(--ouro);box-sizing:border-box}
+.relogio .pont{position:absolute;left:50%;bottom:58%;width:1.1vh;height:15.5%;margin-left:-.55vh;background:var(--ouro);border-radius:1vh;transform-origin:50% 100%}
+.relogio.varre .pont{animation:rgira .95s cubic-bezier(.55,0,.3,1) forwards}
+.relogio .eixo{position:absolute;left:50%;top:42%;width:3.2vh;height:3.2vh;transform:translate(-50%,-50%);border-radius:50%;background:var(--ouro)}
+@keyframes rvarre{to{--ang:360deg}}
+@keyframes rgira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.relogio{display:none}}
+
+.sinoTv{position:absolute;left:40%;top:69%;width:24%;height:12%;background:transparent;border:0;border-radius:50%;padding:0;animation:pulsa 1.6s ease-in-out infinite}
+.sinoTv:focus-visible{outline:3px solid #fff}
+.acao{position:absolute;top:2.5%;right:4%;background:rgba(255,255,255,.92);color:var(--roxo);border:2px solid var(--roxo);border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px}
+</style>
+<div class="palco oculto" id="palco">
+  <img id="balcaoImg" src="balcao.jpg" alt="Recepção da Exit Games com o balcão vazio e uma campainha em cima">
+  <img id="parede" class="oculto" src="parede.jpg" alt="Keyo ao lado da parede com os cartazes das quatro salas: Danger, Quarto 209, Reféns e Circo Maldito de Balthazar">
+  <video id="video" class="oculto" playsinline preload="metadata"></video>
+
+  <div class="inicio" id="inicio">
+    <p>Toque uma vez para ligar a TV e liberar o som. Depois, tudo vem do celular do cliente.</p>
+    <button class="botao" id="ligar">Ligar a TV</button>
+  </div>
+
+  <div id="vitrine" class="vitrine" aria-hidden="true">
+    <img class="vfundo" src="fundo.jpg" alt="">
+    <img class="cartazTv" data-nome="Danger" src="p_danger.jpg" alt="">
+    <img class="cartazTv" data-nome="Quarto 209" src="p_q209.jpg" alt="">
+    <img class="cartazTv" data-nome="Reféns" src="p_refens.jpg" alt="">
+    <img class="cartazTv" data-nome="Circo Maldito de Balthazar" src="p_circo.jpg" alt="">
+    <div class="painel" data-nome="Empresas 1 de 4"><img class="pfoto" src="emp1f.jpg" style="height:41.67%" alt="Mãos abrindo o cadeado de uma maleta em uma vivência para empresas"><img class="ptxt" src="emp1.png" alt=""></div>
+    <div class="painel" data-nome="Empresas 2 de 4"><img class="pfoto" src="emp2f.jpg" style="height:32.81%" alt="Várias mãos juntas sobre uma pista na mesa"><img class="ptxt" src="emp2.png" alt=""></div>
+    <div class="painel" data-nome="Empresas 3 de 4"><img class="pfoto" src="emp3f.jpg" style="height:32.81%" alt="Maleta de alumínio aberta sobre a mesa"><img class="ptxt" src="emp3.png" alt=""></div>
+    <div class="painel" data-nome="Empresas 4 de 4"><img class="pfoto" src="emp4f.jpg" style="height:32.81%" alt="Mesa com maleta aberta, rádio e relógio"><img class="ptxt" src="emp4.png" alt=""></div>
+    <div class="reservaTv" id="reservaTv" data-nome="Reserve pelo celular">
+      <img class="rlogo" src="logo_exit.png" alt="Exit Games">
+      <h2>Reserve sua sala<br>pelo celular</h2>
+      <div class="rqr" id="rqr" aria-label="Código QR que abre a reserva no celular"></div>
+      <ol class="rpassos"><li><small>1</small>Aponte a câmera</li><li><small>2</small>Escolha sala e horário</li><li><small>3</small>Mostre o código no balcão</li></ol>
+      <p class="rpe">Pagamento só no balcão</p>
+    </div>
+    <div class="filme" id="filme">
+      <p id="filmeTit"></p>
+      <video id="vcf" playsinline preload="metadata"></video>
+    </div>
+  </div>
+  <div id="relogio" class="relogio" aria-hidden="true"><div class="mostr"></div><div class="aro"></div><div class="pont"></div><div class="eixo"></div></div>
+  <div id="balcao" class="oculto">
+    <button class="sinoTv" id="sinoTv" aria-label="Tocar a campainha do balcão"></button>
+    <div class="faixa">
+      <div class="qr" id="qr" aria-label="Código QR que chama o Keyo no celular"></div>
+      <div class="txt">Primeira vez na Exit? Chame o Keyo<small id="qrAjuda">aponte a câmera e toque a campainha</small></div>
+    </div>
+  </div>
+
+  <div id="menu" class="oculto">
+    <button class="quadro" data-sala="danger" style="left:47.9%;top:16.1%;width:24.5%;height:19.7%" aria-label="Assistir à apresentação da sala Danger"></button>
+    <button class="quadro" data-sala="q209" style="left:74.9%;top:17.1%;width:23%;height:18.7%" aria-label="Assistir à apresentação do Quarto 209"></button>
+    <button class="quadro" data-sala="refens" style="left:47.9%;top:37.2%;width:23.8%;height:19%" aria-label="Assistir à apresentação da sala Reféns"></button>
+    <button class="quadro" data-sala="circo" style="left:75.2%;top:38%;width:22.7%;height:18.2%" aria-label="Assistir à apresentação do Circo Maldito de Balthazar"></button>
+    <div class="faixa">
+      <div class="qr" id="qr2" aria-label="Código QR que chama o Keyo no celular"></div>
+      <div class="txt">Primeira vez na Exit? Chame o Keyo<small>aponte a câmera aqui para ele atender você</small></div>
+    </div>
+  </div>
+
+  <button class="acao oculto" id="acao">Pular</button>
+</div>
+
+<!-- celular -->
+<style>
+.cel{width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px}
+.status{background:#fff;border:2px solid var(--roxo);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.4;display:flex;gap:10px;align-items:center}
+.luz{width:12px;height:12px;border-radius:50%;background:#c9bfd6;flex:none}
+.luz.on{background:#2e9e57}
+.cel h2{margin:4px 0 0;font-size:19px;color:var(--roxo)}
+.bloco{display:flex;flex-direction:column;gap:14px}
+.dica{margin:0;font-size:14.5px;line-height:1.45}
+.dica.forte{text-align:center;font-weight:700;color:var(--roxo);font-size:17px}
+.sino{align-self:center;width:min(62vw,240px);aspect-ratio:1;border-radius:50%;padding:0;border:5px solid var(--ouro);background:#fff;overflow:hidden;box-shadow:0 8px 0 #b88900,0 14px 26px rgba(75,30,120,.3);animation:pulsa 1.6s ease-in-out infinite}
+.sino img{width:100%;height:100%;object-fit:cover;display:block}
+.sino:active{transform:translateY(5px);box-shadow:0 3px 0 #b88900}
+.sino:disabled{opacity:.45;animation:none;cursor:not-allowed}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cartao{background:#fff;border:3px solid var(--roxo);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px;align-items:stretch;color:var(--roxo);font-weight:700;font-size:15px;text-align:center}
+.cartao img{width:100%;aspect-ratio:1200/1698;object-fit:cover;border-radius:8px;display:block}
+.cartao.tocando{border-color:var(--ouro);box-shadow:0 0 0 4px rgba(242,183,5,.45)}
+.cartao:disabled,.linha button:disabled{opacity:.45;cursor:not-allowed}
+.linha{display:flex;gap:10px;flex-wrap:wrap}
+.linha button{flex:1;min-width:140px;background:#fff;border:2px solid var(--roxo);color:var(--roxo);border-radius:999px;padding:12px 14px;font-weight:700;font-size:14px}
+.linha .parar{background:var(--roxo);color:#fff}
+</style>
+<div class="cel oculto" id="cel">
+  <div class="status" role="status"><span class="luz" id="luz"></span><span id="statusTxt">Procurando a TV…</span></div>
+
+  <div class="bloco oculto" id="celBalcao">
+    <h2>Chegou à Exit Games?</h2>
+    <p class="dica">Toque a campainha para chamar o Keyo. Ele atende você na TV.</p>
+    <button class="sino" id="sino" aria-label="Tocar a campainha"><img src="sino.jpg" alt=""></button>
+    <p class="dica forte" id="sinoTxt">Toque a campainha</p>
+  </div>
+
+  <div class="bloco oculto" id="celOcupado">
+    <h2>O Keyo está atendendo outra pessoa</h2>
+    <p class="dica">Ele atende um cliente por vez. Assim que terminar, a campainha fica livre para você. Enquanto isso, conheça as salas:</p>
+    <div class="grade">
+      <div class="cartao"><img src="c_danger.jpg" alt="Cartaz da sala Danger">Danger</div>
+      <div class="cartao"><img src="c_q209.jpg" alt="Cartaz do Quarto 209">Quarto 209</div>
+      <div class="cartao"><img src="c_refens.jpg" alt="Cartaz da sala Reféns">Reféns</div>
+      <div class="cartao"><img src="c_circo.jpg" alt="Cartaz do Circo Maldito de Balthazar">Circo Maldito de Balthazar</div>
+    </div>
+  </div>
+
+  <div class="bloco oculto" id="celFala">
+    <h2>O Keyo está falando com você</h2>
+    <p class="dica">Olhe para a TV. Quando ele terminar, as salas aparecem aqui.</p>
+    <div class="linha"><button id="pular">Pular para as salas</button></div>
+  </div>
+
+  <div class="bloco oculto" id="celSalas">
+  <h2>Qual sala você quer conhecer?</h2>
+  <div class="grade">
+    <button class="cartao" data-sala="danger"><img src="c_danger.jpg" alt="Cartaz da sala Danger">Danger</button>
+    <button class="cartao" data-sala="q209"><img src="c_q209.jpg" alt="Cartaz do Quarto 209">Quarto 209</button>
+    <button class="cartao" data-sala="refens"><img src="c_refens.jpg" alt="Cartaz da sala Reféns">Reféns</button>
+    <button class="cartao" data-sala="circo"><img src="c_circo.jpg" alt="Cartaz do Circo Maldito de Balthazar">Circo Maldito de Balthazar</button>
+  </div>
+  <div class="linha">
+    <button data-sala="intro">O que é escape game?</button>
+    <button data-sala="aviso">Aviso antes de jogar</button>
+  </div>
+  <div class="linha">
+    <button id="parar">Voltar para a parede</button>
+    <button class="parar" id="encerrar">Encerrar</button>
+  </div>
+  </div>
+</div>
+
+<style>
+.rodape{max-width:520px;font-size:12.5px;line-height:1.4;text-align:center;color:#5a4a6e;margin:0}
+.erro{color:#a3261b;font-weight:600}
+.trocar{background:none;border:0;color:var(--roxo2);text-decoration:underline;font-size:12.5px;padding:4px}
+</style>
+<p class="rodape" id="rodape">Protótipo para testar o atendimento, da chegada do cliente até a escolha da sala.</p>
+<button class="trocar oculto" id="trocar">Trocar o papel desta tela</button>
+
+<script src="qrcode.js"></script>
+<script>
+(function(){
+  var ENDERECO_CELULAR='https://exitsystem.net/tv/?u=2&t=efe2d5d8#celular';
+  var NOMES={intro:'Apresentação',aviso:'Aviso',danger:'Danger',q209:'Quarto 209',refens:'Reféns',circo:'Circo Maldito de Balthazar'};
+  var VOLUME={intro:1,aviso:.7,danger:.5,q209:.75,refens:.7,circo:.72};
+  function $(id){return document.getElementById(id);}
+  function mostra(el,sim){el.classList.toggle('oculto',!sim);}
+  var v=$('video'),inicio=$('inicio'),menu=$('menu'),balcao=$('balcao'),acao=$('acao'),etapa=$('etapa'),rodape=$('rodape');
+  var papel=null,sala=null,estado='desligada',room=null,conectado=false,falhou=false;
+  var dono=null,meuId=null;
+  try{meuId=sessionStorage.getItem('keyoId');}catch(e){}
+  if(!meuId){meuId='c'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);try{sessionStorage.setItem('keyoId',meuId);}catch(e){}}
+  function podeMandar(m){var q=m&&m.data&&m.data.quem;return dono==='tv'||(typeof q==='string'&&q===dono);}
+  var somCtx=null,relogioSino=null,relogioMenu=null,relogioVitrine=null,MENU_PARADO=180000;
+  /* ---------- reserva pelo celular (bloco desligado até a reserva entrar no ar) ---------- */
+  var RESERVA_NO_AR=true; /* trocar para true só quando reservar.html estiver publicado e a reserva ligada no ERP */
+  var ENDERECO_RESERVA='https://exitsystem.net/reservar.html?u=2&t=efe2d5d8';
+  function desenharQrReserva(){
+    try{var q=qrcode(0,'M');q.addData(ENDERECO_RESERVA);q.make();$('rqr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});}catch(e){}
+  }
+  var TEMPO_BALCAO=10000,TEMPO_CARTAZ=25000,TEMPO_FILME=60000,TEMPO_PAINEL=14000,TEMPO_RESERVA=20000,vitrine=$('vitrine'),cartazes=vitrine.querySelectorAll('.cartazTv'),paineis=vitrine.querySelectorAll('.painel');
+  if(new URLSearchParams(location.search).get('rapido')){TEMPO_RESERVA=1500;TEMPO_BALCAO=1500;TEMPO_CARTAZ=1500;TEMPO_FILME=4000;TEMPO_PAINEL=1500;}
+
+  /* ---------- sem atendimento: balcão e os cartazes, um por um ---------- */
+  var vcf=$('vcf'),filme=$('filme');
+  /* programa: 2 voltas; balcão, os 4 cartazes (25 s cada), o filme de sustos em voltas alternadas e o bloco Empresas */
+  var PROG=[],SUSTOS=[null,null,null]; /* versão pública: sem filmes de clientes até a autorização de imagem */
+  SUSTOS.forEach(function(arq,k){
+    PROG.push({t:'balcao'},
+      {t:'filme',src:'danger_fotos.mp4',nome:'Danger por dentro',vol:0,cheio:true},
+      {t:'cartaz',i:0},
+      {t:'filme',src:'aniv1.mp4',nome:'Aniversários',vol:0,cheio:true},
+      {t:'filme',src:'q209_comercial.mp4',nome:'Quarto 209',vol:0,cheio:true},
+      {t:'cartaz',i:1},
+      {t:'filme',src:'abertura_logo3d.mp4',nome:'Abertura Exit',vol:0,cheio:true},
+      {t:'filme',src:'exit_marca.mp4',nome:'A Exit',vol:0,cheio:true},
+{t:'filme',src:'como_funciona.mp4',nome:'Como funciona',vol:0,cheio:true},
+      {t:'filme',src:'empresas5.mp4',nome:'Empresas',vol:.6,cheio:true},
+      {t:'filme',src:'vision_empresas.mp4',nome:'Exit Vision',vol:0,cheio:true},
+      {t:'filme',src:'refens_comercial.mp4',nome:'Reféns',vol:0,cheio:true},
+      {t:'cartaz',i:2},
+      {t:'filme',src:'feiras2.mp4',nome:'Feiras e eventos',vol:.5,cheio:true},
+{t:'filme',src:'viva_sergipe.mp4',nome:'Viva Sergipe',vol:0,cheio:true},
+      {t:'filme',src:'circo_comercial.mp4',nome:'Circo',vol:0,cheio:true},
+      {t:'cartaz',i:3},
+      {t:'filme',src:'bonus.mp4',nome:'Bônus',vol:0,cheio:true});
+  });
+  if(RESERVA_NO_AR){var NP=[];PROG.forEach(function(x){NP.push(x);if(x.t==='cartaz'&&(x.i===1||x.i===3))NP.push({t:'reserva'});});PROG=NP;}
+  var passo=0;
+  function mostrarPasso(){
+    var p=PROG[passo],noFilme=p.t==='filme';
+    Array.prototype.forEach.call(cartazes,function(c,i){c.classList.toggle('on',p.t==='cartaz'&&i===p.i);});
+    Array.prototype.forEach.call(paineis,function(c,i){c.classList.toggle('on',p.t==='painel'&&i===p.i);});
+    $('reservaTv').classList.toggle('on',p.t==='reserva');
+    filme.classList.toggle('on',noFilme);filme.classList.toggle('cheio',noFilme&&p.cheio);
+    vitrine.classList.toggle('on',p.t!=='balcao');
+    if(noFilme){
+      $('filmeTit').textContent=p.nome;vcf.src=p.src;
+      vcf.muted=false;vcf.volume=p.vol;
+      var pl=vcf.play();if(pl&&pl.catch)pl.catch(function(){vcf.muted=true;var q=vcf.play();if(q&&q.catch)q.catch(function(){});});
+    }else{vcf.pause();}
+    if(estado==='balcao')etapa.textContent=p.t==='balcao'?'Balcão vazio, esperando o cliente':noFilme?'Sem atendimento: vídeo '+p.nome:p.t==='painel'?'Sem atendimento: '+paineis[p.i].getAttribute('data-nome'):p.t==='reserva'?'Sem atendimento: reserve pelo celular':'Sem atendimento: cartaz '+cartazes[p.i].getAttribute('data-nome');
+  }
+  /* quando um atendimento começa a vitrine some; o programa continua de onde parou na volta ao balcão */
+  var retomar=0;
+  function pararVitrine(){clearTimeout(relogioVitrine);clearTimeout(relT);if(rel)rel.className='relogio';vcf.pause();Array.prototype.forEach.call(cartazes,function(c){c.classList.remove('on');});Array.prototype.forEach.call(paineis,function(c){c.classList.remove('on');});$('reservaTv').classList.remove('on');filme.classList.remove('on');vitrine.classList.remove('on');
+    while(PROG[retomar].t!=='balcao')retomar=(retomar+1)%PROG.length;passo=retomar;}
+  function avancarVitrine(){
+    if(estado!=='balcao')return;
+    passo=(passo+1)%PROG.length;retomar=passo;girarVitrine();
+    if(!rel||semMov){mostrarPasso();return;}
+    clearTimeout(relT);rel.className='relogio entra';tique();
+    relT=setTimeout(function(){
+      if(estado!=='balcao'){rel.className='relogio';return;}
+      mostrarPasso();
+      relT=setTimeout(function(){rel.className='relogio varre';relT=setTimeout(function(){rel.className='relogio';},1000);},420);
+    },240);
+  }
+  var rel=null,relT=0,semMov=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches,somTique=null;
+  function tique(){try{if(!somTique){somTique=new Audio('tique.mp3');somTique.volume=.6;}somTique.currentTime=0;var q=somTique.play();if(q&&q.catch)q.catch(function(){});}catch(e){}}
+  function girarVitrine(){
+    clearTimeout(relogioVitrine);var p=PROG[passo];
+    relogioVitrine=setTimeout(avancarVitrine,p.t==='balcao'?TEMPO_BALCAO:p.t==='filme'?TEMPO_FILME:p.t==='painel'?TEMPO_PAINEL:p.t==='reserva'?TEMPO_RESERVA:TEMPO_CARTAZ);
+  }
+  vcf.addEventListener('ended',function(){if(estado==='balcao'&&PROG[passo].t==='filme'){clearTimeout(relogioVitrine);avancarVitrine();}});
+
+  /* ---------- som da campainha (feito na hora, sem arquivo) ---------- */
+  function prepararSom(){
+    try{var C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!somCtx)somCtx=new C();if(somCtx.state==='suspended')somCtx.resume();}catch(e){}
+  }
+  function ding(){
+    if(!somCtx)return;
+    try{
+      var t=somCtx.currentTime,saida=somCtx.createGain();saida.gain.value=.5;saida.connect(somCtx.destination);
+      [[2090,1,1.9],[4195,.42,1.2],[5630,.28,.8],[8120,.14,.45],[1045,.16,1.4]].forEach(function(p){
+        var o=somCtx.createOscillator(),g=somCtx.createGain();
+        o.type='sine';o.frequency.value=p[0];
+        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(p[1]*.5,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+p[2]);
+        o.connect(g);g.connect(saida);o.start(t);o.stop(t+p[2]+.05);
+      });
+    }catch(e){}
+  }
+
+  function aviso(txt,erro){rodape.textContent=txt;rodape.className='rodape'+(erro?' erro':'');}
+
+  /* ---------- sala compartilhada (TV e celular abertos ao mesmo tempo) ---------- */
+  function publicar(){
+    if(!room||!papel)return;
+    var p=papel==='tv'?{papel:'tv',estado:estado,sala:sala||'',dono:dono||''}:{papel:'celular'};
+    room.presence(p).catch(function(){});
+  }
+  function ligarSala(r){
+    room=r;
+    r.onConnection(function(c){conectado=c;atualizarCelular();publicar();},function(){conectado=false;atualizarCelular();});
+    r.onPeers(function(){atualizarCelular();},function(){});
+    r.on('tocar',function(m){
+      if(papel!=='tv'||!podeMandar(m))return;
+      var s=m&&m.data&&m.data.sala;
+      if(typeof s==='string'&&Object.prototype.hasOwnProperty.call(NOMES,s))tocar(s);
+    },function(){});
+    r.on('parar',function(m){if(papel==='tv'&&podeMandar(m)&&estado!=='desligada'&&estado!=='balcao'&&estado!=='chamando')abrirMenu();},function(){});
+    r.on('campainha',function(m){var q=m&&m.data&&m.data.quem;if(papel==='tv'&&typeof q==='string'&&q)campainha(q);},function(){});
+    r.on('encerrar',function(m){if(papel==='tv'&&podeMandar(m)&&estado!=='desligada'&&estado!=='balcao')abrirBalcao();},function(){});
+    publicar();
+  }
+
+  /* ---------- sala pública: TV e celular conversam pelo banco da reserva, sem login ---------- */
+  var PUB_SUPA='https://utivaczfuuazspychdxt.supabase.co';
+  var PUB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV0aXZhY3pmdXVhenNweWNoZHh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3NjI2OTMsImV4cCI6MjA5NTMzODY5M30.fKq1xIBNtxgv8bhynC4CzxI4LOPdN_mSHIR_t1pEohs';
+  function criarSalaPublica(){
+    var qs=new URLSearchParams(location.search),U=parseInt(qs.get('u')||'2',10);
+    var TOKEN=(qs.get('t')||'').trim();
+    if(!/^[0-9a-f]{8}$/.test(TOKEN)){var mm=/[?&]t=([0-9a-f]{8})/.exec(ENDERECO_RESERVA);TOKEN=mm?mm[1]:'';}
+    var hs={},cbConn=[],cbPeers=[],tvEst=null,ult=-1,vivo=false,pres=null,ocupado=false,pubT=null;
+    function rpc(n,a){return fetch(PUB_SUPA+'/rest/v1/rpc/'+n,{method:'POST',headers:{'apikey':PUB_KEY,'Authorization':'Bearer '+PUB_KEY,'Content-Type':'application/json'},body:JSON.stringify(a)}).then(function(r){if(!r.ok)throw new Error('falha '+r.status);return r.json();});}
+    function ligou(v){if(v===vivo)return;vivo=v;cbConn.forEach(function(f){f(v);});}
+    function empurrar(){
+      if(!pres||pres.papel!=='tv'||!pres.estado)return;
+      rpc('keyo_tv_publicar',{p_unidade:U,p_token:TOKEN,p_estado:pres.estado,p_sala:pres.sala||'',p_dono:pres.dono||''}).then(function(j){ligou(!!(j&&j.ok));}).catch(function(){ligou(false);});
+    }
+    function ciclo(){
+      if(ocupado)return;
+      if(papel==='tv'){
+        ocupado=true;
+        rpc('keyo_tv_ler',{p_unidade:U,p_token:TOKEN,p_desde:ult}).then(function(j){
+          ligou(!!(j&&j.ok));if(!j||!j.ok)return;
+          var primeiro=ult<0;ult=j.ultimo;
+          if(!primeiro)(j.cmds||[]).forEach(function(c){var f=hs[c.comando];if(f)f({data:{sala:c.sala,quem:c.quem}});});
+        }).catch(function(){ligou(false);}).then(function(){ocupado=false;});
+      }else if(papel==='celular'){
+        ocupado=true;
+        rpc('keyo_tv_status',{p_unidade:U,p_token:TOKEN}).then(function(j){
+          ligou(!!(j&&j.ok));if(!j||!j.ok)return;
+          tvEst=j.tv?{papel:'tv',estado:j.tv.estado,sala:j.tv.sala,dono:j.tv.dono}:null;
+          cbPeers.forEach(function(f){f();});
+        }).catch(function(){ligou(false);}).then(function(){ocupado=false;});
+      }
+    }
+    setInterval(ciclo,1200);
+    setInterval(empurrar,5000);
+    return {
+      onConnection:function(f){cbConn.push(f);},
+      onPeers:function(f){cbPeers.push(f);},
+      on:function(nome,f){hs[nome]=f;},
+      peers:function(){return tvEst?[{presence:tvEst}]:[];},
+      presence:function(p){pres=p;if(p&&p.papel==='tv'){clearTimeout(pubT);pubT=setTimeout(empurrar,250);}return Promise.resolve();},
+      emit:function(topico,dados){
+        return rpc('keyo_tv_enviar',{p_unidade:U,p_token:TOKEN,p_comando:topico,p_sala:(dados&&dados.sala)||'',p_quem:(dados&&dados.quem)||''}).then(function(j){
+          if(!j||!j.ok){var e=new Error('recusado');e.code=(j&&j.erro==='acesso')?'not_permitted':'recusado';throw e;}
+          setTimeout(ciclo,600);
+        });
+      }
+    };
+  }
+  function esperarClaude(){ligarSala(criarSalaPublica());}
+
+  /* ---------- TV ---------- */
+  function limpar(){clearTimeout(relogioSino);clearTimeout(relogioMenu);pararVitrine();}
+  function fundo(qual){mostra($('balcaoImg'),qual==='balcao');mostra($('parede'),qual==='parede');}
+  function tocar(nome){
+    if(estado==='desligada'||estado==='balcao'||estado==='chamando'){if(nome!=='intro')return;}
+    limpar();sala=nome;estado='tocando';
+    v.src=nome+'.mp4';v.volume=VOLUME[nome]||1;v.muted=false;
+    mostra(inicio,false);mostra(menu,false);mostra(balcao,false);mostra(v,true);mostra(acao,true);
+    acao.textContent=(nome==='intro'||nome==='aviso')?'Pular':'Voltar para as salas';
+    etapa.textContent='Tocando: '+NOMES[nome];publicar();
+    var p=v.play();
+    if(p&&p.catch){p.catch(function(){
+      aviso('A TV ainda não liberou o som. Toque em "Ligar a TV" nesta tela.',true);
+      desligada();
+    });}
+  }
+  function desligada(){limpar();dono=null;sala=null;estado='desligada';v.pause();fundo('balcao');mostra(v,false);mostra(menu,false);mostra(balcao,false);mostra(acao,false);mostra(inicio,true);etapa.textContent='TV desligada';publicar();}
+  function abrirBalcao(){limpar();dono=null;sala=null;estado='balcao';v.pause();fundo('balcao');mostra(v,false);mostra(acao,false);mostra(inicio,false);mostra(menu,false);mostra(balcao,true);etapa.textContent='Balcão vazio, esperando o cliente';publicar();girarVitrine();}
+  function campainha(quem){
+    if(estado!=='balcao')return;
+    limpar();dono=quem||'tv';estado='chamando';mostra(balcao,false);etapa.textContent='Campainha tocou';publicar();
+    ding();
+    relogioSino=setTimeout(function(){if(estado==='chamando')tocar('intro');},1100);
+  }
+  function abrirMenu(){
+    limpar();sala=null;estado='menu';v.pause();fundo('parede');mostra(v,false);mostra(acao,false);mostra(inicio,false);mostra(balcao,false);mostra(menu,true);etapa.textContent='TV aguardando a escolha';publicar();
+    relogioMenu=setTimeout(function(){if(estado==='menu')abrirBalcao();},MENU_PARADO);
+  }
+  function proximo(){if(sala==='intro'){tocar('aviso');}else{abrirMenu();}}
+  $('ligar').addEventListener('click',function(){
+    aviso('Protótipo para testar o atendimento, da chegada do cliente até a escolha da sala.');
+    prepararSom();
+    v.muted=true;v.src='aviso.mp4';
+    var p=v.play();
+    if(p&&p.then){p.then(function(){v.pause();v.muted=false;abrirBalcao();}).catch(function(){v.muted=false;abrirBalcao();});}
+    else{v.pause();v.muted=false;abrirBalcao();}
+  });
+  $('sinoTv').addEventListener('click',function(){prepararSom();campainha('tv');});
+  v.addEventListener('ended',proximo);
+  v.addEventListener('error',function(){
+    if(estado!=='tocando')return;
+    aviso('Não foi possível carregar o vídeo "'+NOMES[sala]+'".',true);abrirMenu();
+  });
+  acao.addEventListener('click',abrirMenu);
+  Array.prototype.forEach.call(document.querySelectorAll('.quadro'),function(b){
+    b.addEventListener('click',function(){tocar(b.getAttribute('data-sala'));});
+  });
+  function desenharQr(){
+    try{
+      if(typeof qrcode!=='function')throw new Error('sem biblioteca');
+      var q=qrcode(0,'M');q.addData(ENDERECO_CELULAR);q.make();
+      var svg=q.createSvgTag({cellSize:4,margin:2,scalable:true});
+      $('qr').innerHTML=svg;$('qr2').innerHTML=svg;desenharQrReserva();
+    }catch(e){
+      mostra($('qr'),false);mostra($('qr2'),false);$('qrAjuda').textContent='peça ajuda no balcão';
+    }
+  }
+
+  /* ---------- celular ---------- */
+  function tvNaSala(){
+    if(!room)return null;
+    var ps=room.peers();
+    for(var i=0;i<ps.length;i++){var p=ps[i].presence||{};if(p.papel==='tv')return p;}
+    return null;
+  }
+  function atualizarCelular(){
+    if(papel!=='celular')return;
+    var tv=tvNaSala(),ok=!!(room&&conectado&&tv&&tv.estado!=='desligada');
+    var est=ok?tv.estado:'',fala=est==='chamando'||(est==='tocando'&&(tv.sala==='intro'||tv.sala==='aviso'));
+    var noBalcao=!ok||est==='balcao';
+    var outro=ok&&!noBalcao&&tv.dono&&tv.dono!=='tv'&&tv.dono!==meuId;
+    mostra($('celBalcao'),noBalcao);mostra($('celOcupado'),!!outro);mostra($('celFala'),ok&&fala&&!outro);mostra($('celSalas'),ok&&!noBalcao&&!fala&&!outro);
+    $('sino').disabled=!ok;$('sinoTxt').textContent=ok?'Toque a campainha':'Aguardando a TV';
+    var txt;
+    if(falhou&&!room){txt='Esta tela não conseguiu se ligar à TV. Confira a internet do celular e tente de novo.';}
+    else if(!room||!conectado){txt='Procurando a TV…';}
+    else if(!tv){txt='Nenhuma TV encontrada. Abra esta página em outro aparelho e escolha "Esta tela é a TV".';}
+    else if(tv.estado==='desligada'){txt='A TV está aberta, mas falta tocar em "Ligar a TV" nela.';}
+    else if(outro){txt='O Keyo está atendendo outra pessoa.';}
+    else if(tv.estado==='balcao'){txt='TV pronta. Toque a campainha.';}
+    else if(tv.estado==='chamando'){txt='A campainha tocou. O Keyo está vindo.';}
+    else if(tv.estado==='tocando'){txt='Na TV agora: '+(NOMES[tv.sala]||'vídeo');}
+    else{txt='O Keyo está com você. Escolha a sala.';}
+    $('statusTxt').textContent=txt;
+    $('luz').classList.toggle('on',ok);
+    etapa.textContent=ok?'Ligado à TV':'Sem TV';
+    Array.prototype.forEach.call(document.querySelectorAll('#cel [data-sala]'),function(b){
+      b.disabled=!ok;
+      b.classList.toggle('tocando',!!(tv&&tv.estado==='tocando'&&tv.sala===b.getAttribute('data-sala')));
+    });
+    $('parar').disabled=!(ok&&tv.estado==='tocando');
+  }
+  function enviar(topico,dados){
+    if(!room||!conectado){atualizarCelular();return;}
+    room.emit(topico,dados).catch(function(e){
+      aviso(e&&e.code==='not_permitted'?'Esta conta não tem permissão para comandar a TV.':'O comando não chegou à TV. Tente de novo.',true);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#cel [data-sala]'),function(b){
+    b.addEventListener('click',function(){enviar('tocar',{sala:b.getAttribute('data-sala'),quem:meuId});});
+  });
+  $('parar').addEventListener('click',function(){enviar('parar',{quem:meuId});});
+  $('pular').addEventListener('click',function(){enviar('parar',{quem:meuId});});
+  $('encerrar').addEventListener('click',function(){enviar('encerrar',{quem:meuId});});
+  $('sino').addEventListener('click',function(){
+    try{if(navigator.vibrate)navigator.vibrate(60);}catch(e){}
+    enviar('campainha',{quem:meuId});
+  });
+
+  /* ---------- papel desta tela ---------- */
+  function definir(p){
+    papel=p;
+    mostra($('escolha'),!p);mostra($('palco'),p==='tv');mostra($('cel'),p==='celular');mostra($('trocar'),!!p);
+    $('titulo').textContent=p==='tv'?'Keyo · TV da recepção':p==='celular'?'Keyo · Exit Games':'Keyo · teste de atendimento';
+    if(p==='tv'){desenharQr();desligada();aviso('Esta tela é a TV. Abra a mesma página no celular para comandar.');}
+    else if(p==='celular'){v.pause();aviso('O vídeo toca na TV, não neste celular.');atualizarCelular();publicar();}
+    else{v.pause();etapa.textContent='Escolha esta tela';aviso('Protótipo para testar o atendimento, da chegada do cliente até a escolha da sala.');if(room)room.presence({papel:null,estado:null,sala:null}).catch(function(){});}
+  }
+  function pelaRota(){
+    var h=(location.hash||'').replace('#','');
+    definir(h==='tv'?'tv':h==='celular'?'celular':null);
+  }
+  function ir(h){try{location.hash=h;}catch(e){}pelaRota();}
+  $('serTv').addEventListener('click',function(){ir('tv');});
+  $('serCelular').addEventListener('click',function(){ir('celular');});
+  $('trocar').addEventListener('click',function(){ir('');});
+  window.addEventListener('hashchange',pelaRota);
+
+  pelaRota();
+  esperarClaude();
+})();
+</script>
+</body>
+</html>

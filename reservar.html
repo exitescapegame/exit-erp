@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reserve sua sala — Exit Games</title>
+<meta name="description" content="Reserve sua sala de escape room na Exit Games e pague no balcão.">
+<meta name="theme-color" content="#3D1A6E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --roxo:#3D1A6E; --roxo-2:#5A2E96; --roxo-claro:#EFE9F7; --roxo-linha:#DCD1EC;
+  --ouro:#C99A2E; --ouro-claro:#F6E9C6; --ouro-escuro:#8F6B17;
+  --tinta:#241A33; --tinta-2:#5B5168; --papel:#FBFAFD; --branco:#FFFFFF;
+  --erro:#B3261E; --ok:#1E7A46;
+  --r:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--papel);color:var(--tinta);font-family:Manrope,system-ui,sans-serif;font-size:16px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:2px;border-radius:6px}
+img{display:block;max-width:100%}
+
+.topo{background:var(--roxo);color:var(--branco);padding:18px 20px 22px}
+.topo-in{max-width:980px;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.marca{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px;letter-spacing:.06em;display:flex;align-items:center;gap:8px}
+.marca i{display:inline-block;width:22px;height:22px;border:2px solid var(--ouro);border-radius:50%;position:relative}
+.marca i::after{content:"";position:absolute;left:8px;top:4px;width:2px;height:10px;background:var(--ouro);border-radius:2px}
+.topo h1{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:clamp(32px,7vw,52px);line-height:1;letter-spacing:.01em;margin-top:12px}
+.btn.perigo{border-color:var(--erro);color:var(--erro)}
+@media (max-width:599px){.topo{padding:14px 18px 16px}.topo p{font-size:15px}.logo{height:36px}}
+.compacto .topo h1,.compacto .topo p{display:none}.compacto .topo{padding-bottom:12px}
+.topo p{color:#D9CCEE;margin-top:6px;max-width:46ch}
+.unidade{font-size:14px;color:#D9CCEE;text-align:right}
+@media (max-width:639px){.topo-in{flex-direction:column;align-items:flex-start}.unidade{text-align:left;margin-top:-6px}}
+
+main{max-width:980px;margin:0 auto;padding:20px 20px 120px}
+.passos{display:flex;gap:6px;margin:4px 0 22px;list-style:none;counter-reset:p}
+.passos li{flex:1;font-size:15px;color:var(--tinta-2);border-top:3px solid var(--roxo-linha);padding-top:6px;counter-increment:p}
+.passos li::before{content:counter(p) ". "}
+.passos li.at{color:var(--roxo);border-color:var(--roxo);font-weight:700}
+.passos li.feito{border-color:var(--ouro)}
+
+h2{font-size:20px;font-weight:800;color:var(--roxo);margin-bottom:12px}
+.sub{color:var(--tinta-2);font-size:15px;margin:-6px 0 16px}
+
+.datas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.datas[hidden]{display:none}
+.sub-data{margin:-6px 0 14px;color:var(--tinta-2);font-size:15px}
+.sub-data::first-letter{text-transform:uppercase}
+.erro-campo{display:block;color:var(--erro);font-size:14px;font-weight:600;margin-top:4px}
+.links-aceite{font-size:14px;color:var(--tinta-2);margin:-4px 0 12px 34px}
+.check label{cursor:pointer}
+.chip-data{border:1.5px solid var(--roxo-linha);background:var(--branco);border-radius:999px;padding:8px 16px;font-weight:600;font-size:15px}
+.chip-data[aria-pressed="true"]{background:var(--roxo);border-color:var(--roxo);color:var(--branco)}
+.chip-data input{border:0;background:transparent;font-weight:600;color:inherit;width:9.5em}
+
+.salas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+@media (min-width:640px){.salas{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}}
+.sala{background:var(--branco);border:1.5px solid var(--roxo-linha);border-radius:var(--r);overflow:hidden;text-align:left;display:flex;flex-direction:column;transition:border-color .15s}
+.sala:hover{border-color:var(--roxo-2)}
+.sala[aria-pressed="true"]{border-color:var(--roxo);box-shadow:0 0 0 3px var(--ouro-claro)}
+.sala .cartaz{aspect-ratio:4/5;background:var(--roxo-claro) center top/cover no-repeat}
+.sala .info{padding:10px 12px 12px;display:grid;gap:3px}
+.sala b{font-size:17px;color:var(--tinta)}
+.sala .meta{font-size:13.5px;color:var(--tinta-2)}
+.sala .preco{font-weight:800;color:var(--roxo)}
+.sala .preco small{font-weight:500;color:var(--tinta-2)}
+.sala.parada{cursor:default}.sala.parada .cartaz{filter:grayscale(.35)}.sala.parada .preco{display:none}.sala.parada .aviso{color:#8F6B17;font-weight:700}
+@media (max-width:599px){.salas{grid-template-columns:1fr;gap:12px}.sala{flex-direction:row;align-items:stretch}.sala .cartaz{aspect-ratio:auto;width:118px;flex:none;min-height:168px}.sala .info{flex:1;padding:12px 14px;align-content:start}.sala b{font-size:19px}.escolher{margin-top:10px}}
+.sala .aviso{font-size:13px;color:var(--erro);font-weight:600}
+
+.sessoes{display:flex;flex-wrap:wrap;gap:10px}
+.sessao{background:var(--branco);border:1.5px solid var(--roxo-linha);border-radius:10px;padding:8px 14px 9px;min-width:96px;text-align:center;position:relative}
+.sessao .h{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:30px;line-height:1;color:var(--roxo)}
+.sessao .e{font-size:12.5px;color:var(--tinta-2);margin-top:3px}
+.sessao[aria-pressed="true"]{background:var(--roxo);border-color:var(--roxo)}
+.sessao[aria-pressed="true"] .h{color:var(--ouro-claro)}
+.sessao[aria-pressed="true"] .e{color:#D9CCEE}
+.nota{background:var(--ouro-claro);border-left:4px solid var(--ouro);border-radius:8px;padding:12px 14px;font-size:14.5px;margin:16px 0}
+dialog{margin:auto}dialog::backdrop{background:rgba(36,26,51,.45)}
+.dlg-x{position:sticky;top:0;float:right;background:var(--branco);border:1.5px solid var(--roxo-linha);border-radius:10px;padding:6px 12px;font:inherit;font-weight:700;color:var(--roxo);cursor:pointer}
+.chegada{font-weight:700;color:var(--roxo);margin:4px 0 10px;font-size:16px}
+.destaque{margin:4px 0 14px;padding:14px 16px;border:2px solid #C9A227;border-radius:var(--r);background:#FFF8E1;font-size:14.5px;color:var(--tinta)}
+.destaque b{color:var(--roxo)}.destaque ul{margin:6px 0 0 18px}.destaque li{margin:3px 0}
+.so-loja{grid-column:1/-1;padding:22px;border:1.5px solid var(--roxo-linha);border-radius:var(--r);background:var(--branco);text-align:center}
+.so-loja b{display:block;font-size:20px;color:var(--roxo);margin-bottom:8px}.so-loja .obs{font-size:13.5px;color:var(--tinta-2);margin-top:8px}
+.outra-unid{margin-top:14px;padding:16px;border:1.5px solid var(--roxo-linha);border-radius:var(--r);background:var(--branco)}
+.outra-unid ul{margin:8px 0 6px 18px}.outra-unid .obs{font-size:13px;color:var(--tinta-2);margin-bottom:10px}.outra-unid .btn{display:block;text-align:center;text-decoration:none}
+.vazio{color:var(--tinta-2);padding:18px;border:1.5px dashed var(--roxo-linha);border-radius:var(--r);text-align:center}
+
+form{display:grid;gap:16px;max-width:560px}
+label.campo{display:grid;gap:6px;font-weight:700;font-size:15px}
+label.campo span.ajuda{font-weight:500;color:var(--tinta-2);font-size:13.5px}
+input[type=text],input[type=tel]{border:1.5px solid var(--roxo-linha);border-radius:10px;padding:12px 14px;background:var(--branco);font-size:17px;width:100%}
+input[type=text]:focus,input[type=tel]:focus{border-color:var(--roxo);outline:none;box-shadow:0 0 0 3px var(--roxo-claro)}
+.contador{display:flex;align-items:center;gap:0;border:1.5px solid var(--roxo-linha);border-radius:10px;width:max-content;background:var(--branco)}
+.contador button{width:48px;height:48px;font-size:24px;font-weight:700;color:var(--roxo)}
+.contador button:disabled{color:var(--roxo-linha);cursor:default}
+.contador output{min-width:44px;text-align:center;font-family:"Barlow Condensed",sans-serif;font-size:28px;font-weight:700}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14.5px}
+.check input{width:22px;height:22px;accent-color:var(--roxo);flex:none;margin-top:1px}
+.link{color:var(--roxo);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.resumo{background:var(--branco);border:1.5px solid var(--roxo-linha);border-radius:var(--r);padding:16px;display:grid;gap:6px;font-size:15px}
+.resumo .lin{display:flex;justify-content:space-between;gap:12px}
+.resumo .tot{border-top:1px solid var(--roxo-linha);padding-top:8px;margin-top:4px;font-weight:800;font-size:18px;color:var(--roxo)}
+.btn{background:var(--roxo);color:var(--branco);border-radius:12px;padding:15px 22px;font-weight:800;font-size:17px;width:100%;max-width:560px}
+.btn:disabled{background:var(--roxo-linha);color:var(--tinta-2);cursor:default}
+.btn.sec{background:var(--branco);color:var(--roxo);border:1.5px solid var(--roxo)}
+.erro{color:var(--erro);font-weight:700;font-size:15px}
+.voltar{color:var(--roxo);font-weight:700;margin-bottom:12px;display:inline-block;padding:8px 0;font-size:16px}
+.escolher{margin-top:8px;display:block;text-align:center;background:var(--roxo);color:var(--branco);border-radius:10px;padding:10px 8px;font-weight:700;font-size:15px}
+.logo{height:44px;width:auto}
+
+/* Ingresso: o momento marcante */
+.ingresso{max-width:420px;margin:6px auto 0;background:var(--branco);border-radius:18px;border:1.5px solid var(--roxo-linha);overflow:hidden}
+.ing-topo{background:var(--roxo);color:var(--branco);padding:18px 22px}
+.ing-topo b{font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:600;letter-spacing:.02em}
+.ing-topo div{color:#D9CCEE;font-size:14px}
+.ing-corte{height:22px;position:relative;background:var(--branco)}
+.ing-corte::before{content:"";position:absolute;left:18px;right:18px;top:10px;border-top:2px dashed var(--roxo-linha)}
+.ing-corte::after{content:none}
+.ing-meio{padding:4px 22px 18px;text-align:center}
+.ing-meio .rot{font-size:14px;color:var(--tinta-2)}
+.codigo{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:92px;line-height:1;letter-spacing:.12em;color:var(--roxo);margin:6px 0 2px}
+.relogio{display:inline-flex;align-items:baseline;gap:8px;background:var(--ouro-claro);color:#6B4F0F;border-radius:999px;padding:6px 16px;font-weight:800;margin-top:6px}
+.relogio span{font-family:"Barlow Condensed",sans-serif;font-size:26px}
+.ing-dados{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;text-align:left;padding:14px 22px 20px;border-top:1px solid var(--roxo-linha);font-size:14.5px}
+.ing-dados dt{color:var(--tinta-2);font-size:13px}
+.ing-dados dd{font-weight:700}
+.ing-pass{padding:0 22px 20px;font-size:14.5px;color:var(--tinta)}
+.ing-pass ol{padding-left:20px;display:grid;gap:4px}
+.estado-ok{background:#E6F4EC;color:var(--ok);border-radius:12px;padding:14px 16px;font-weight:700;text-align:center;margin:0 22px 18px}
+.estado-venc{background:#FBE9E7;color:var(--erro);border-radius:12px;padding:14px 16px;font-weight:700;text-align:center;margin:0 22px 18px}
+
+.rodape{max-width:980px;margin:0 auto;padding:22px 20px 40px;font-size:13px;color:var(--tinta-2);border-top:1px solid var(--roxo-linha)}
+.rodape p+p{margin-top:4px}
+
+dialog{border:0;border-radius:16px;max-width:640px;width:calc(100% - 32px);padding:0;color:var(--tinta)}
+dialog::backdrop{background:rgba(36,26,51,.55)}
+.dlg-in{padding:22px 22px 8px;max-height:70vh;overflow:auto}
+.dlg-in h3{color:var(--roxo);font-size:18px;margin:16px 0 6px}
+.dlg-in h3:first-child{margin-top:0}
+.dlg-in p,.dlg-in li{font-size:14.5px}
+.dlg-in ul{padding-left:20px;display:grid;gap:4px}
+.dlg-pe{padding:14px 22px 18px;border-top:1px solid var(--roxo-linha)}
+
+.carregando{color:var(--tinta-2);padding:24px 0}
+[hidden]{display:none!important}
+@media (min-width:760px){ main{padding-top:28px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="topo-in">
+    <div>
+      <img class="logo" src="reserva-img/logo-exit.png" alt="Exit Games" width="160" height="50">
+      <h1>Reserve sua sala</h1>
+      <p>É simples: escolha a sala e o horário, receba um código e pague no balcão em até <span id="travaTxt">10</span> minutos.</p>
+    </div>
+    <div class="unidade" id="unidadeNome">Salvador Norte Shopping</div>
+  </div>
+</header>
+
+<main>
+  <ol class="passos" aria-label="Etapas da reserva">
+    <li id="p1" class="at">Sala</li><li id="p2">Horário</li><li id="p3">Seus dados</li><li id="p4">Código</li>
+  </ol>
+
+  <section id="telaSala" aria-labelledby="tSala">
+    <h2 id="tSala">Reservas para hoje</h2>
+    <p class="sub-data" id="dataHoje"></p>
+    <!-- Fase 1: só hoje (reserva_config.dias_antecedencia = 0). Para abrir outros dias, tire o hidden abaixo e aumente dias_antecedencia no banco. -->
+    <div class="datas" role="group" aria-label="Data do jogo" hidden>
+      <button class="chip-data" type="button" data-dia="0" aria-pressed="true">Hoje</button>
+      <button class="chip-data" type="button" data-dia="1" aria-pressed="false">Amanhã</button>
+      <label class="chip-data" aria-pressed="false" id="chipOutra">Outro dia: <input type="date" id="outraData" aria-label="Escolher outro dia"></label>
+    </div>
+    <h2 id="hSalas">Toque na sala que você quer jogar</h2>
+    <div id="salas" class="salas" aria-live="polite"><p class="carregando">Carregando as salas…</p></div>
+    <p id="erroSalas" class="erro" hidden></p>
+  </section>
+
+  <section id="telaSessao" hidden aria-labelledby="tSessao">
+    <button type="button" class="voltar" data-ir="sala">← Trocar de sala</button>
+    <h2 id="tSessao">Escolha o horário: <span id="salaNomeSessao"></span></h2>
+    <p class="sub" id="dataSessao"></p>
+    <div id="sessoes" class="sessoes" aria-live="polite"></div>
+    <div class="nota">Aparecem só os horários livres desta sala, hoje. Se a loja atrasar o início em mais de 15 minutos, você escolhe: outra sala, outro horário ou 100% do valor de volta.</div>
+  </section>
+
+  <section id="telaDados" hidden aria-labelledby="tDados">
+    <button type="button" class="voltar" data-ir="sessao">← Trocar de horário</button>
+    <h2 id="tDados">Seus dados</h2>
+    <form id="form" novalidate>
+      <div class="campo" style="display:grid;gap:6px">
+        <span style="font-weight:700;font-size:15px">Quantos jogadores?</span>
+        <div class="contador">
+          <button type="button" id="menos" aria-label="Menos um jogador">−</button>
+          <output id="qtd" aria-live="polite">2</output>
+          <button type="button" id="mais" aria-label="Mais um jogador">+</button>
+        </div>
+        <span class="ajuda" id="faixaJog" style="font-weight:500;color:var(--tinta-2);font-size:13.5px"></span>
+      </div>
+      <label class="campo">Seu nome (para achar a reserva no balcão)
+        <input type="text" id="nome" autocomplete="name" maxlength="80" required>
+      </label>
+      <label class="campo">WhatsApp com DDD
+        <span class="ajuda">Usamos este número para falar com você sobre a sua sessão, se precisar.</span>
+        <input type="tel" id="tel" inputmode="tel" autocomplete="tel" placeholder="(71) 99999-9999" maxlength="20" required>
+      </label>
+      <div class="resumo" aria-live="polite">
+        <div class="lin"><span>Sala</span><b id="rSala"></b></div>
+        <div class="lin"><span>Dia</span><b id="rDia"></b></div>
+        <div class="lin"><span>Horário</span><b id="rHora"></b></div>
+        <div class="lin"><span id="rQtdTxt"></span><b id="rPreco"></b></div>
+        <div class="lin tot"><span>Total</span><span id="rTotal"></span></div>
+        <div style="font-size:13.5px;color:var(--tinta-2)">Pagamento no balcão: dinheiro, PIX ou cartão.</div>
+      </div>
+      <div class="destaque" id="regrasDestaque">
+        <b>Antes de reservar, leia:</b>
+        <ul>
+          <li>O horário fica guardado por <span class="travaTxt2">10</span> minutos. Sem pagamento no balcão nesse prazo, ele volta a ficar livre.</li>
+          <li>Chegue ao balcão pelo menos 10 minutos antes do horário.</li>
+          <li>O jogo começa no horário marcado, mesmo com atraso do grupo, e o tempo perdido não é reposto.</li>
+          <li>Se o grupo não chegar até 5 minutos depois do horário marcado, a sessão é encerrada. O valor pago vira crédito para jogar em outro dia, nesta unidade, por 90 dias.</li>
+          <li>Se a loja atrasar o início em mais de 15 minutos, você escolhe: outra sala, outro horário ou 100% do valor de volta.</li>
+        </ul>
+      </div>
+      <div class="check"><input type="checkbox" id="aceite" required aria-describedby="aceiteLinks"><label for="aceite">Li e aceito as regras da reserva e a política de privacidade, e declaro ter 18 anos ou mais. Menor de 18 anos? Peça ao seu responsável para fazer a reserva.</label></div>
+      <p class="links-aceite" id="aceiteLinks">Ler as <button type="button" class="link" data-abre="dlgRegras">regras da reserva</button> e a <button type="button" class="link" data-abre="dlgPriv">política de privacidade</button>.</p>
+      <label class="check"><input type="checkbox" id="promo"><span>Quero receber novidades e promoções da Exit Games pelo WhatsApp (opcional).</span></label>
+      <p id="erroForm" class="erro" role="alert" hidden></p>
+      <button class="btn" id="btnReservar" type="submit">Reservar e ir ao balcão</button>
+    </form>
+  </section>
+
+  <section id="telaCodigo" hidden aria-labelledby="tCod">
+    <h2 id="tCod" style="text-align:center">Sua reserva está guardada</h2>
+    <div class="ingresso">
+      <div class="ing-topo"><b id="iSala"></b><div id="iQuando"></div></div>
+      <div class="ing-corte" aria-hidden="true"></div>
+      <div class="ing-meio">
+        <div class="rot">No balcão, diga este código ou o seu nome</div>
+        <div class="codigo" id="iCodigo" aria-live="polite"></div>
+        <div class="chegada" id="iChegada"></div>
+        <div class="relogio" id="iRelogioBox"><span id="iRelogio">10:00</span> para pagar</div>
+      </div>
+      <div id="iEstado"></div>
+      <dl class="ing-dados">
+        <div><dt>Jogadores</dt><dd id="iJog"></dd></div>
+        <div><dt>Total</dt><dd id="iTotal"></dd></div>
+        <div><dt>Nome</dt><dd id="iNome"></dd></div>
+        <div><dt>Horário</dt><dd id="iHora"></dd></div>
+      </dl>
+      <div class="ing-pass" id="iPassos">
+        <ol>
+          <li>Vá ao balcão da Exit Games e diga o código ou o seu nome.</li>
+          <li>Pague em dinheiro, PIX ou cartão.</li>
+          <li>Pronto: pagamento confirmado e horário garantido.</li>
+        </ol>
+        <p style="margin-top:10px;color:var(--tinta-2);font-size:13.5px">Se o pagamento não for feito no prazo, a sessão volta a ficar livre para outras pessoas.</p>
+      </div>
+    </div>
+    <div style="max-width:420px;margin:18px auto 0;display:grid;gap:10px">
+      <button class="btn" id="btnFila" type="button" hidden>Estou na fila do balcão: mais 10 minutos</button>
+      <button class="btn sec" id="btnCancelar" type="button">Cancelar esta reserva</button>
+      <button class="btn sec" id="btnNova" type="button" hidden>Fazer outra reserva</button>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <p><b>Exit Soluções Inteligentes Ltda</b> · CNPJ 32.301.007/0001-30</p>
+  <p id="rodEnd">Salvador Norte Shopping, Piso L2, próximo à loja C&amp;A · Rodovia BA-526, 305, São Cristóvão, Salvador/BA, CEP 41510-000</p>
+  <p>Contato: contato@exitgamesbrasil.com.br · WhatsApp (71) 98457-3737</p>
+</footer>
+
+<dialog id="dlgRegras" aria-labelledby="hRegras">
+  <div class="dlg-in">
+    <button type="button" class="dlg-x" data-fecha aria-label="Fechar as regras">Fechar ✕</button><h3 id="hRegras">Regras da reserva</h3>
+    <ul>
+      <li>A reserva guarda a sessão por <b><span class="travaTxt2">10</span> minutos</b>. Nesse prazo, o pagamento precisa ser feito no balcão da Exit Games. Se você já estiver na fila do balcão e a equipe ainda não tiver atendido, toque em "Estou na fila do balcão" nos últimos 5 minutos para ganhar mais 10 minutos, uma vez só e sem passar do início do jogo. Depois disso, a sessão volta a ficar livre e a reserva deixa de valer.</li>
+      <li>O preço é por pessoa e vale para o dia escolhido. O total aparece antes de você confirmar.</li>
+      <li>O grupo todo deve estar no balcão pelo menos 10 minutos antes do horário. O jogo começa no horário marcado, mesmo com atraso do grupo, e o tempo perdido não é reposto. Se o grupo não chegar até 5 minutos depois do horário marcado, a sessão é encerrada e a sala passa para o próximo grupo. O valor pago não é devolvido em dinheiro: ele vira crédito para jogar em outro dia, nesta unidade, válido por 90 dias, em nome de quem fez a reserva.</li>
+      <li>Idade mínima de 10 anos, respeitando a classificação de cada sala (+10 ou +12).</li>
+      <li>Em dias de muito movimento, o início da sessão pode atrasar um pouco. Se isso acontecer, a equipe da loja pode avisar você pelo WhatsApp informado.</li>
+      <li>A sessão só fica confirmada depois do pagamento no balcão. Antes disso, você pode cancelar a reserva nesta página, sem custo.</li>
+      <li>Se uma sala precisar ser cancelada por defeito ou manutenção, ou se a loja atrasar o início em mais de 15 minutos, a equipe avisa você, e você escolhe entre outra sala, outro horário ou a devolução do valor pago.</li>
+      <li>Cada WhatsApp pode ter uma reserva aguardando pagamento por vez.</li>
+      <li>O número de jogadores precisa respeitar o mínimo e o máximo da sala.</li>
+    </ul>
+  </div>
+  <div class="dlg-pe"><button class="btn" type="button" data-fecha>Entendi</button></div>
+</dialog>
+
+<dialog id="dlgPriv" aria-labelledby="hPriv">
+  <div class="dlg-in">
+    <button type="button" class="dlg-x" data-fecha aria-label="Fechar a política de privacidade">Fechar ✕</button><h3 id="hPriv">Política de privacidade da reserva</h3>
+    <p>Quem trata os seus dados é a <b>Exit Soluções Inteligentes Ltda</b> (CNPJ 32.301.007/0001-30), responsável pela Exit Games.</p>
+    <h3>Quais dados coletamos</h3>
+    <p>Nome, WhatsApp, número de jogadores, sala, dia e horário escolhidos, e o registro do seu aceite destas regras (data e hora).</p>
+    <h3>Para que usamos</h3>
+    <ul>
+      <li>Guardar e confirmar a sua reserva e identificá-la no balcão.</li>
+      <li>Falar com você sobre a sua sessão (por exemplo, mudança de horário ou cancelamento da sala), pelo WhatsApp informado.</li>
+      <li>Enviar novidades e promoções, somente se você marcar a opção. Você pode pedir para sair a qualquer momento.</li>
+    </ul>
+    <p>A base legal é a execução do serviço que você contratou (Lei 13.709/2018, art. 7º, V) e, para novidades e promoções, o seu consentimento (art. 7º, I).</p>
+    <h3>Com quem compartilhamos</h3>
+    <p>Com os serviços que usamos para guardar os dados da reserva e enviar as mensagens. Alguns desses serviços guardam os dados em servidores fora do Brasil, com as proteções previstas na lei (art. 33). Não vendemos os seus dados.</p>
+    <h3>Por quanto tempo guardamos</h3>
+    <p>O nome e o WhatsApp da reserva são apagados automaticamente 30 dias depois. Os dados da venda (sala, dia, horário e valor) ficam guardados pelo prazo exigido pela legislação fiscal.</p>
+    <h3>Seus direitos</h3>
+    <p>Você pode pedir para ver, corrigir ou apagar os seus dados, ou retirar o consentimento, pelo e-mail contato@exitgamesbrasil.com.br. O seu aceite e a sua escolha sobre promoções ficam registrados com data, hora e versão destas regras. Se não ficar satisfeito com a resposta, você pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+  </div>
+  <div class="dlg-pe"><button class="btn" type="button" data-fecha>Entendi</button></div>
+</dialog>
+
+<script>
+(function(){
+'use strict';
+var SUPA='https://utivaczfuuazspychdxt.supabase.co';
+var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV0aXZhY3pmdXVhenNweWNoZHh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3NjI2OTMsImV4cCI6MjA5NTMzODY5M30.fKq1xIBNtxgv8bhynC4CzxI4LOPdN_mSHIR_t1pEohs';
+var qs=new URLSearchParams(location.search);
+var UNIDADE=parseInt(qs.get('u')||'2',10);
+var TABLET=qs.get('modo')==='tablet';
+var TOKEN=null;
+(function(){
+  var t=(qs.get('t')||'').trim();
+  try{
+    if(/^[0-9a-f]{8}$/.test(t)){TOKEN=t;sessionStorage.setItem('rsv_t',t);var q=new URLSearchParams(location.search);q.delete('t');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():''))}
+    else TOKEN=sessionStorage.getItem('rsv_t');
+  }catch(e){TOKEN=/^[0-9a-f]{8}$/.test(t)?t:null}
+})();
+window.rsvNovoToken=function(t){if(/^[0-9a-f]{8}$/.test(t)){TOKEN=t;try{sessionStorage.setItem('rsv_t',t)}catch(e){}}};
+function soNaLoja(msg){
+  passo(1);$('erroSalas').hidden=true;$('hSalas').hidden=true;document.querySelector('.passos').hidden=true;
+  $('salas').innerHTML='<div class="so-loja"><b>Reservas só na loja</b><p>'+esc(msg||'Para reservar, escaneie o QR Code no balcão da Exit Games.')+'</p><p class="obs">O QR Code fica no balcão da Exit Games, no Salvador Norte Shopping.</p></div>';
+}
+var CARTAZ={'quarto 209':'quarto209','refens':'refens','sala danger':'danger','danger':'danger','circo maldito de balthazar':'circo','circo':'circo'};
+var st={data:null,salas:[],sala:null,sessao:null,qtd:2,trava:6,res:null,offset:0,timer:null,poll:null,ocioso:null};
+
+function $(id){return document.getElementById(id)}
+function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim()}
+function brl(v){return 'R$ '+Number(v||0).toFixed(2).replace('.',',')}
+function hojeBahia(){var d=new Date(Date.now()-3*3600e3);return d.toISOString().slice(0,10)}
+function somaDias(iso,n){var d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
+function dataLonga(iso){var d=new Date(iso+'T12:00:00Z');var t=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});return iso===hojeBahia()?'Hoje, '+t:(iso===somaDias(hojeBahia(),1)?'Amanhã, '+t:t.charAt(0).toUpperCase()+t.slice(1))}
+function espera(min){if(min==null)return 'previsto';if(min<=1)return 'agora';var h=Math.floor(min/60),m=min%60;return 'em '+(h?h+'h'+(m?String(m).padStart(2,'0'):''):m+' min')}
+function salvar(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function ler(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
+
+async function rpc(nome,args){
+  var r=await fetch(SUPA+'/rest/v1/rpc/'+nome,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error('falha '+r.status);
+  return r.json();
+}
+
+function passo(n){document.body.classList.toggle('compacto',n>1);for(var i=1;i<=4;i++){var li=$('p'+i);li.className=i<n?'feito':(i===n?'at':'');if(i===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')}
+  ['telaSala','telaSessao','telaDados','telaCodigo'].forEach(function(id,i){$(id).hidden=(i+1)!==n});
+  window.scrollTo({top:0,behavior:'smooth'});}
+
+async function carregarSalas(){
+  $('salas').innerHTML='<p class="carregando">Carregando as salas…</p>';$('erroSalas').hidden=true;
+  try{
+    var r=await rpc('reserva_loja_salas',{p_unidade:UNIDADE,p_data:st.data,p_token:TOKEN});
+    if(r.qr){soNaLoja(r.erro);return}
+    $('hSalas').hidden=false;document.querySelector('.passos').hidden=false;
+    if(!r.ok){$('salas').innerHTML='';$('erroSalas').textContent=r.erro;$('erroSalas').hidden=false;return}
+    st.salas=r.salas;st.trava=r.trava_min||10;
+    $('travaTxt').textContent=st.trava;document.querySelectorAll('.travaTxt2').forEach(function(e){e.textContent=st.trava});
+    desenharSalas();
+  }catch(e){$('salas').innerHTML='<p class="vazio">Sem conexão com a internet. Confira a rede e toque em Tentar de novo. <button class="link" type="button" id="tentarSalas">Tentar de novo</button></p>';$('tentarSalas').onclick=carregarSalas;$('erroSalas').hidden=true}
+}
+function desenharSalas(){
+  var box=$('salas');box.innerHTML='';
+  if(!st.salas.length){box.innerHTML='<p class="vazio">Nenhuma sala disponível neste dia.</p>';outrasUnidades(box);return}
+  st.salas.forEach(function(s){
+    var b=document.createElement('button');b.type='button';b.className='sala'+(s.vendendo?'':' parada');b.setAttribute('aria-pressed','false');
+    var img=CARTAZ[norm(s.nome)];
+    b.innerHTML='<div class="cartaz" role="img" aria-label="Cartaz da sala '+esc(s.nome)+'"></div><div class="info"><b>'+esc(s.nome)+'</b><span class="meta">'+s.tempo+' minutos · '+s.minJog+' a '+s.maxJog+' jogadores'+(s.dificuldade?' · '+esc(s.dificuldade):'')+(s.classificacao&&s.classificacao!=='Livre'?' · '+esc(s.classificacao.replace(/^(\d+)\+$/,'+$1 anos')):'')+'</span>'+(s.preco!=null?'<span class="preco">'+brl(s.preco)+' <small>por pessoa</small></span>':'<span class="aviso">Preço a confirmar no balcão</span>')+(s.vendendo?'<span class="escolher">Escolher esta sala</span>':'<span class="aviso">Vendas pausadas agora. Fale com o balcão.</span>')+'</div>';
+    if(img)b.querySelector('.cartaz').style.backgroundImage='url(reserva-img/'+img+'.jpg)';
+    if(!s.vendendo||s.preco==null){b.disabled=true}
+    b.addEventListener('click',function(){st.sala=s;abrirSessoes()});
+    box.appendChild(b);
+  });
+}
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+async function abrirSessoes(){
+  passo(2);$('salaNomeSessao').textContent=st.sala.nome;$('dataSessao').textContent=dataLonga(st.data);
+  var box=$('sessoes');box.innerHTML='<p class="carregando">Calculando as sessões…</p>';
+  try{
+    var r=await rpc('reserva_loja_sessoes',{p_unidade:UNIDADE,p_sala:st.sala.id,p_data:st.data,p_token:TOKEN});
+    if(r.qr){soNaLoja(r.erro);return}
+    box.innerHTML='';
+    if(!r.ok){box.innerHTML='<p class="vazio">'+esc(r.erro)+'</p>';return}
+    if(r.parado){box.innerHTML='<p class="vazio">As vendas desta sala estão pausadas agora. Fale com o balcão.</p>';return}
+    if(!r.sessoes.length){box.innerHTML='<p class="vazio">Não há mais sessões livres nesta sala hoje. Escolha outra sala.</p>';outrasUnidades(box);return}
+    r.sessoes.forEach(function(x){
+      var b=document.createElement('button');b.type='button';b.className='sessao';b.setAttribute('aria-pressed','false');
+      b.innerHTML='<div class="h">'+x.inicio+'</div><div class="e">'+espera(x.espera_min)+'</div>';
+      b.setAttribute('aria-label','Sessão prevista para '+x.inicio+', '+espera(x.espera_min));
+      b.addEventListener('click',function(){st.sessao=x;abrirDados()});
+      box.appendChild(b);
+    });
+  }catch(e){box.innerHTML='<p class="vazio">Sem conexão com a internet. <button class="link" type="button" id="tentar">Tentar de novo</button></p>';$('tentar').onclick=abrirSessoes}
+}
+
+function abrirDados(){
+  passo(3);$('erroForm').hidden=true;
+  var s=st.sala;st.qtd=Math.min(Math.max(st.qtd,s.minJog),s.maxJog);
+  $('faixaJog').textContent='Esta sala aceita de '+s.minJog+' a '+s.maxJog+' jogadores.';
+  atualizarResumo();
+}
+function atualizarResumo(){
+  var s=st.sala;$('qtd').textContent=st.qtd;
+  $('menos').disabled=st.qtd<=s.minJog;$('mais').disabled=st.qtd>=s.maxJog;
+  $('rSala').textContent=s.nome;$('rDia').textContent=dataLonga(st.data);$('rHora').textContent=st.sessao.inicio;
+  $('rQtdTxt').textContent=st.qtd+' jogadores × '+brl(s.preco);$('rPreco').textContent=brl(s.preco*st.qtd);$('rTotal').textContent=brl(s.preco*st.qtd);
+}
+$('menos').onclick=function(){st.qtd--;atualizarResumo()};
+$('mais').onclick=function(){st.qtd++;atualizarResumo()};
+$('tel').addEventListener('input',function(){var d=this.value.replace(/\D/g,'').slice(0,11);var f=d;if(d.length>2)f='('+d.slice(0,2)+') '+d.slice(2);if(d.length>7)f='('+d.slice(0,2)+') '+d.slice(2,d.length-4)+'-'+d.slice(-4);this.value=f});
+
+$('form').addEventListener('submit',async function(ev){
+  ev.preventDefault();var er=$('erroForm');er.hidden=true;
+  var nome=$('nome').value.trim(),tel=$('tel').value.replace(/\D/g,'');
+  if(nome.length<2){return falha('Informe o nome de quem vai jogar.',$('nome'))}
+  if(tel.length<10||tel.length>11){return falha('Informe um WhatsApp com DDD.',$('tel'))}
+  if(!$('aceite').checked){return falha('Para reservar, aceite as regras e a política de privacidade.',$('aceite'))}
+  var btn=$('btnReservar');btn.disabled=true;btn.textContent='Reservando…';
+  try{
+    var r=await rpc('reserva_loja_criar',{p_unidade:UNIDADE,p_sala:st.sala.id,p_data:st.data,p_inicio:st.sessao.inicio,p_jogadores:st.qtd,p_nome:nome,p_telefone:tel,p_aceite_termos:true,p_aceite_whatsapp:$('promo').checked,p_origem:TABLET?'tablet':'celular',p_token:TOKEN});
+    if(!r.ok){falha(r.erro);if(r.recarregar){setTimeout(abrirSessoes,1800)}return}
+    st.res={id:r.id,codigo:r.codigo,expira:r.expira_em,sala:r.sala,data:r.data,inicio:r.inicio,jog:r.jogadores,valor:r.valor,nome:nome};
+    if(!TABLET)salvar('exit_reserva',st.res);
+    mostrarCodigo();
+  }catch(e){falha('Sem conexão com a internet. Confira a rede e tente de novo.')}
+  finally{btn.disabled=false;btn.textContent='Reservar e ir ao balcão'}
+  function falha(m,el){er.textContent=m;er.hidden=false;if(el)el.focus();return false}
+});
+async function outrasUnidades(box){
+  try{
+    var r=await rpc('reserva_loja_outras',{p_unidade:UNIDADE,p_data:st.data,p_token:TOKEN});
+    if(!r.ok||!r.unidades||!r.unidades.length)return;
+    r.unidades.forEach(function(u){
+      var nome=String(u.endereco||u.nome||'outra unidade').split(' — ')[0];
+      var d=document.createElement('div');d.className='outra-unid';
+      d.innerHTML='<b>Também há horários hoje no '+esc(nome)+'</b><ul>'+u.salas.map(function(x){return '<li>'+esc(x.sala)+': '+x.horarios.map(esc).join(', ')+'</li>'}).join('')+'</ul><p class="obs">É outra loja, com salas e reservas próprias. Para reservar lá, é preciso estar na loja e escanear o QR Code do balcão de lá.</p>';
+      box.appendChild(d);
+    });
+  }catch(e){}
+}
+function falhaForm(m){$('erroForm').textContent=m;$('erroForm').hidden=false}
+(function(){
+  function campoErro(el,msg){var id=el.id+'Erro',e=document.getElementById(id);if(!e){e=document.createElement('span');e.id=id;e.className='erro-campo';e.setAttribute('role','alert');el.parentNode.appendChild(e)}e.textContent=msg||'';e.hidden=!msg;el.setAttribute('aria-invalid',msg?'true':'false');if(msg)el.setAttribute('aria-describedby',id)}
+  var n=$('nome'),t=$('tel');
+  n.addEventListener('blur',function(){campoErro(n,n.value.trim()&&n.value.trim().length<2?'Escreva o nome de quem vai jogar.':'')});
+  t.addEventListener('blur',function(){var d=t.value.replace(/\D/g,'');campoErro(t,d&&(d.length<10||d.length>11)?'Confira o número: DDD + número, por exemplo (71) 99999-9999.':'')});
+  [n,t].forEach(function(el){el.addEventListener('input',function(){campoErro(el,'')})});
+})();
+
+function menos10(h){var p=String(h).split(':'),m=(+p[0])*60+(+p[1])-10;if(m<0)m+=1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+function mostrarCodigo(){
+  var r=st.res;passo(4);
+  $('iSala').textContent=r.sala;$('iQuando').textContent=dataLonga(r.data)+' · '+r.inicio;
+  $('iCodigo').textContent=r.codigo;$('iChegada').textContent='Chegue ao balcão até '+menos10(r.inicio)+(TABLET?'. Guarde este número ou diga o seu nome no balcão.':'');$('iJog').textContent=r.jog;$('iTotal').textContent=brl(r.valor);$('iNome').textContent=r.nome;$('iHora').textContent=r.inicio;
+  $('iEstado').innerHTML='';$('iRelogioBox').hidden=false;$('iPassos').hidden=false;$('btnCancelar').hidden=false;$('btnNova').hidden=true;$('btnFila').hidden=true;
+  clearInterval(st.timer);clearInterval(st.poll);
+  st.timer=setInterval(relogio,500);relogio();
+  st.poll=setInterval(verStatus,8000);verStatus();
+  if(TABLET){clearTimeout(st.ocioso);st.ocioso=setTimeout(recomecar,90000)}
+}
+function relogio(){
+  var falta=Math.max(0,Math.round((new Date(st.res.expira).getTime()-(Date.now()+st.offset))/1000));
+  $('iRelogio').textContent=Math.floor(falta/60)+':'+String(falta%60).padStart(2,'0');
+  $('btnFila').hidden=!(falta>0&&falta<=300&&!st.res.prorrogado);
+  if(falta<=0){clearInterval(st.timer);$('btnFila').hidden=true}
+}
+async function verStatus(){
+  if(!st.res)return;
+  try{
+    var r=await rpc('reserva_pub_status',{p_id:st.res.id,p_codigo:st.res.codigo});
+    if(!r.ok)return;
+    st.offset=new Date(r.agora).getTime()-Date.now();
+    if(r.expira_em&&r.expira_em!==st.res.expira){st.res.expira=r.expira_em;if(!TABLET)salvar('exit_reserva',st.res)}
+    if(r.prorrogado)st.res.prorrogado=true;
+    if(r.status==='confirmada'){fim('<div class="estado-ok">Pagamento confirmado. Seu horário: '+esc(r.inicio)+'. Em dias de muito movimento, o início pode atrasar um pouco.</div>')}
+    else if(r.status==='expirada'){var passou=Date.now()+st.offset-new Date(st.res.expira).getTime();if(passou>30*60000){fim('<div class="estado-venc">O prazo de pagamento acabou e a sessão foi liberada. Você pode fazer uma nova reserva.</div>')}else{$('iEstado').innerHTML='<div class="estado-venc">O prazo de pagamento acabou. Se você já está no balcão, a equipe ainda pode confirmar se o horário continuar livre.</div>';$('iRelogioBox').hidden=true;$('btnNova').hidden=false}}
+    else if(r.status==='cancelada'){fim('<div class="estado-venc">Esta reserva foi cancelada.</div>')}
+  }catch(e){}
+}
+function fim(html){clearInterval(st.timer);clearInterval(st.poll);$('iEstado').innerHTML=html;$('iRelogioBox').hidden=true;$('btnFila').hidden=true;$('iPassos').hidden=true;$('btnCancelar').hidden=true;$('btnNova').hidden=false;salvar('exit_reserva',null)}
+$('btnCancelar').onclick=async function(){
+  if(!st.res)return;
+  if(!this.dataset.conf){this.dataset.conf='1';this.textContent='Toque de novo para cancelar a reserva '+st.res.codigo;this.classList.add('perigo');var b=this;setTimeout(function(){delete b.dataset.conf;b.textContent='Cancelar esta reserva';b.classList.remove('perigo')},5000);return}
+  delete this.dataset.conf;this.textContent='Cancelar esta reserva';this.classList.remove('perigo');this.disabled=true;
+  try{var r=await rpc('reserva_pub_cancelar',{p_id:st.res.id,p_codigo:st.res.codigo});if(r.ok)fim('<div class="estado-venc">Reserva cancelada. A sessão foi liberada.</div>');}catch(e){}
+  this.disabled=false;
+};
+$('btnFila').onclick=async function(){
+  if(!st.res)return;this.disabled=true;
+  try{
+    var r=await rpc('reserva_pub_prorrogar',{p_id:st.res.id,p_codigo:st.res.codigo});
+    st.res.prorrogado=true;this.hidden=true;
+    if(r.ok){st.offset=new Date(r.agora).getTime()-Date.now();st.res.expira=r.expira_em;if(!TABLET)salvar('exit_reserva',st.res);clearInterval(st.timer);st.timer=setInterval(relogio,500);relogio();
+      $('iEstado').innerHTML='<div class="estado-ok">Prazo prorrogado. Continue na fila e diga o código ou o seu nome no balcão.</div>';}
+    else $('iEstado').innerHTML='<div class="estado-venc">'+esc(r.erro||'Não foi possível prorrogar. Avise a equipe no balcão.')+'</div>';
+  }catch(e){$('iEstado').innerHTML='<div class="estado-venc">Sem conexão. Avise a equipe no balcão que você está na fila.</div>'}
+  this.disabled=false;
+};
+$('btnNova').onclick=recomecar;
+function recomecar(){clearInterval(st.timer);clearInterval(st.poll);clearTimeout(st.ocioso);st.res=null;st.sala=null;st.sessao=null;$('form').reset();st.qtd=2;escolherDia(0)}
+
+document.querySelectorAll('[data-ir]').forEach(function(b){b.onclick=function(){if(b.dataset.ir==='sala')passo(1);else abrirSessoes()}});
+document.querySelectorAll('[data-abre]').forEach(function(b){b.onclick=function(){$(b.dataset.abre).showModal()}});
+document.querySelectorAll('[data-fecha]').forEach(function(b){b.onclick=function(){b.closest('dialog').close()}});
+
+function escolherDia(n,iso){
+  st.data=iso||somaDias(hojeBahia(),n);
+  document.querySelectorAll('.chip-data').forEach(function(c){c.setAttribute('aria-pressed','false')});
+  if(iso){$('chipOutra').setAttribute('aria-pressed','true')}else{var c=document.querySelector('.chip-data[data-dia="'+n+'"]');if(c)c.setAttribute('aria-pressed','true')}
+  passo(1);carregarSalas();
+}
+document.querySelectorAll('.chip-data[data-dia]').forEach(function(c){c.onclick=function(){escolherDia(parseInt(c.dataset.dia,10))}});
+var od=$('outraData');od.min=hojeBahia();od.max=somaDias(hojeBahia(),30);
+od.addEventListener('change',function(){if(od.value)escolherDia(null,od.value)});
+$('dataHoje').textContent=new Date(hojeBahia()+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+
+if(TABLET){['click','touchstart','keydown'].forEach(function(e){document.addEventListener(e,function(){if(st.res)return;clearTimeout(st.ocioso);st.ocioso=setTimeout(recomecar,120000)},{passive:true})})}
+
+var guardada=!TABLET&&ler('exit_reserva');
+if(guardada&&guardada.id&&new Date(guardada.expira).getTime()>Date.now()-60000){st.res=guardada;st.data=guardada.data;mostrarCodigo()}
+else escolherDia(0);
+})();
+</script>
+</body>
+</html>

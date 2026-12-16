@@ -28403,6 +28403,7 @@ function runFinancialTests() {
         </div>
         <div id="rsvMsg" style="font-size:13px;font-weight:600;margin-bottom:8px"></div>
         <div id="rsvLista" style="display:grid;gap:8px"></div>
+        <div id="rsvVoucher" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border2)"></div>
         <div id="rsvControles" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border2)"></div>
       </div>
       <div class="mf"><button class="btn bg" onclick="CM('mRsvOnline')">Fechar</button></div>
@@ -28706,6 +28707,136 @@ function runFinancialTests() {
   // Contador de reservas aguardando pagamento no botão do PDV
   setInterval(function(){if(!UA||!el('btnRsvOnline'))return;carregar().then(function(l){var b=el('rsvBadge');if(b){var n=l.filter(function(r){return situacao(r)==='pendente';}).length;b.textContent=n?' ('+n+')':'';}}).catch(function(){});},30000);
   console.log('🔒 [INTEGRIDADE v114] Reservas online no balcão ativo');
+})();
+  </script>
+  <script>
+/* [v116] 16/12/2026: VOUCHER DIGITAL das reservas online — cliente que pagou e não veio troca a reserva
+   por voucher (90 dias, mesma unidade) dentro de 30 dias. Fica salvo na tabela reserva_vouchers do banco do ERP.
+   Bloco separado: se falhar, o resto das reservas online continua funcionando. */
+(function(){
+  'use strict';
+  function tok(){return (window._unidadeSession&&window._unidadeSession.access_token)||SUPA_KEY;}
+  function hdr(){return {'apikey':SUPA_KEY,'Authorization':'Bearer '+tok(),'Content-Type':'application/json'};}
+  async function rpc(nome,args){
+    var r=await fetch(SUPA_URL+'/rest/v1/rpc/'+nome,{method:'POST',headers:hdr(),body:JSON.stringify(args)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }
+  async function rest(path){
+    var r=await fetch(SUPA_URL+'/rest/v1/'+path,{headers:hdr()});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return r.json();
+  }
+  function uid(){var u=pdvUID();return u==null?null:parseInt(u,10);}
+  function hm(t){return String(t||'').slice(0,5);}
+  function dBR(d){var p=String(d||'').slice(0,10).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:'';}
+  function telFmt(t){t=String(t||'');return t.length===11?'('+t.slice(0,2)+') '+t.slice(2,7)+'-'+t.slice(7):(t.length===10?'('+t.slice(0,2)+') '+t.slice(2,6)+'-'+t.slice(6):t);}
+  var _ult=null,_cands=[],_ativos=[];
+
+  function msg(t,erro){var m=el('rsvVMsg');if(m){m.style.color=erro?'#dc2626':'#16a34a';m.textContent=t||'';}}
+
+  async function carregarAtivos(){
+    var u=uid();if(u==null){_ativos=[];return;}
+    try{_ativos=await rest('reserva_vouchers?select=*&unidade_id=eq.'+u+'&status=eq.ativo&order=emitido_em.desc&limit=50');}catch(e){_ativos=[];}
+  }
+
+  function caixaEmitido(v){
+    return '<div style="border:2px solid #c9a227;background:#faf5ff;border-radius:var(--rsm);padding:10px 12px;margin:8px 0">'
+      +'<div style="font-weight:800;color:#5b21b6">Voucher emitido</div>'
+      +'<div style="font-family:monospace;font-size:26px;letter-spacing:3px;font-weight:800;color:#5b21b6">'+san(v.codigo)+'</div>'
+      +'<div style="font-size:13px">'+san(v.nome)+' · '+fM(v.valor)+' · vale até <b>'+dBR(v.validade)+'</b> · só na unidade onde foi emitido</div>'
+      +'<button class="btn bp bsm" style="margin-top:6px" onclick="rsvVoucherImprimir(\''+san(v.codigo)+'\')">🖨️ Imprimir comprovante</button></div>';
+  }
+
+  function desenhar(){
+    var c=el('rsvVoucher');if(!c)return;
+    var h='<div style="font-weight:700;margin-bottom:2px">🎟️ Voucher (cliente pagou e não veio)</div>'
+      +'<div style="font-size:12px;color:var(--text2);margin-bottom:8px">Em até 30 dias da data da reserva, a reserva paga vira voucher de 90 dias na mesma unidade. Sem dinheiro de volta. Fica salvo aqui no ERP.</div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px"><div class="fg" style="margin:0;flex:1;min-width:200px"><label for="rsvVBusca">Código ou nome da reserva paga</label>'
+      +'<input type="text" id="rsvVBusca" maxlength="40" autocomplete="off" placeholder="Ex.: 4821 ou Ana" onkeydown="if(event.key===\'Enter\')rsvVoucherBuscar()"></div>'
+      +'<button class="btn bg" onclick="rsvVoucherBuscar()">Buscar reservas pagas</button></div>'
+      +'<div id="rsvVMsg" style="font-size:13px;font-weight:600;margin-bottom:6px"></div>'
+      +'<div id="rsvVCands" style="display:grid;gap:6px">'+(_cands.length?_cands.map(function(r){
+        return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--border2);border-left:4px solid #7c3aed;border-radius:var(--rsm);padding:8px 10px">'
+          +'<div style="min-width:0"><div style="font-weight:700">'+dBR(r.data)+' '+san(hm(r.inicio))+' · '+san(r.sala_nome||'Sala')+' · <span style="font-family:monospace;letter-spacing:2px">'+san(r.codigo)+'</span></div>'
+          +'<div style="font-size:12px;color:var(--text2)">'+san(r.nome)+' · '+san(telFmt(r.telefone))+' · '+r.jogadores+' jogadores · '+fM(r.valor)+'</div></div>'
+          +'<button class="btn bp bsm" onclick="rsvVoucherEmitir(\''+r.id+'\')">Converter em voucher</button></div>';
+      }).join(''):'')+'</div>'
+      +(_ult?caixaEmitido(_ult):'')
+      +'<div style="font-weight:700;margin:12px 0 4px">Vouchers ativos ('+_ativos.length+')</div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px"><div class="fg" style="margin:0;flex:1;min-width:200px"><label for="rsvVUsar">Código do voucher que o cliente trouxe</label>'
+      +'<input type="text" id="rsvVUsar" maxlength="12" autocomplete="off" placeholder="8 letras e números" style="text-transform:uppercase" onkeydown="if(event.key===\'Enter\')rsvVoucherUsar()"></div>'
+      +'<button class="btn bs" onclick="rsvVoucherUsar()">Usar voucher</button></div>'
+      +'<div style="display:grid;gap:6px">'+(_ativos.length?_ativos.map(function(v){
+        return '<div style="border:1px solid var(--border2);border-radius:var(--rsm);padding:6px 10px;font-size:12px"><span style="font-family:monospace;letter-spacing:2px;font-weight:800;font-size:14px">'+san(v.codigo)+'</span> · '+san(v.nome)+' · '+fM(v.valor)+' · até '+dBR(v.validade)+'</div>';
+      }).join(''):'<div style="font-size:12px;color:var(--text3)">Nenhum voucher ativo.</div>')+'</div>';
+    c.innerHTML=h;
+  }
+
+  window.rsvVoucherBuscar=async function(){
+    var u=uid();var q=String((el('rsvVBusca')||{}).value||'').trim();
+    if(u==null)return;
+    if(q.length<2){msg('Digite o código ou pelo menos 2 letras do nome.',true);return;}
+    try{
+      var r=await rpc('reserva_erp_voucher_candidatas',{p_unidade:u,p_texto:q});
+      if(!r||!r.ok){msg((r&&r.erro)||'Não foi possível buscar.',true);return;}
+      _cands=r.reservas||[];_ult=null;desenhar();
+      var i=el('rsvVBusca');if(i)i.value=q;
+      msg(_cands.length?'':'Nenhuma reserva paga, já passada e dentro dos 30 dias, com esse código/nome.',!_cands.length);
+    }catch(e){msg('Sem conexão com o servidor.',true);}
+  };
+
+  window.rsvVoucherEmitir=async function(id){
+    var r0=_cands.find(function(x){return x.id===id;});if(!r0)return;
+    if(!confirm('Converter a reserva de '+r0.nome+' ('+dBR(r0.data)+' '+hm(r0.inicio)+', '+fM(r0.valor)+') em voucher de 90 dias?\n\nO cliente não recebe dinheiro de volta e o voucher vale só nesta unidade.'))return;
+    try{
+      var r=await rpc('reserva_erp_voucher_emitir',{p_reserva:id,p_usuario:(UA&&UA.nome)||null});
+      if(!r||!r.ok){msg((r&&r.erro)||'Não foi possível emitir.',true);return;}
+      _ult=r.voucher;_cands=_cands.filter(function(x){return x.id!==id;});
+      await carregarAtivos();desenhar();
+      try{if(typeof registrarAuditoria==='function')registrarAuditoria('VOUCHER_RESERVA_EMITIDO','Voucher '+r.voucher.codigo+' · '+r.voucher.nome+' · '+fM(r.voucher.valor));}catch(e){}
+      msg(r.ja_emitido?'Essa reserva já tinha voucher.':'Voucher emitido e salvo no ERP.',false);
+    }catch(e){msg('Sem conexão com o servidor. Nada foi emitido.',true);}
+  };
+
+  window.rsvVoucherUsar=async function(){
+    var u=uid();var cod=String((el('rsvVUsar')||{}).value||'').trim().toUpperCase();
+    if(u==null)return;
+    if(cod.length<4){msg('Digite o código do voucher.',true);return;}
+    var v=_ativos.find(function(x){return x.codigo===cod;});
+    if(!confirm('Dar baixa no voucher '+cod+(v?' de '+v.nome+' ('+fM(v.valor)+')':'')+'?\n\nDepois da baixa ele não pode ser usado de novo.'))return;
+    try{
+      var r=await rpc('reserva_erp_voucher_usar',{p_unidade:u,p_codigo:cod,p_obs:'baixa no balcão por '+((UA&&UA.nome)||'')});
+      if(!r||!r.ok){msg((r&&r.erro)||'Não foi possível dar baixa.',true);return;}
+      try{if(typeof registrarAuditoria==='function')registrarAuditoria('VOUCHER_RESERVA_USADO','Voucher '+cod+' · '+fM(r.voucher.valor));}catch(e){}
+      await carregarAtivos();_ult=null;desenhar();
+      msg('Baixa feita. Abata '+fM(r.voucher.valor)+' na venda do cliente.',false);
+    }catch(e){msg('Sem conexão com o servidor. Nada foi alterado.',true);}
+  };
+
+  window.rsvVoucherImprimir=function(cod){
+    var v=(_ult&&_ult.codigo===cod)?_ult:_ativos.find(function(x){return x.codigo===cod;});if(!v)return;
+    var w=window.open('','_blank','width=520,height=640');if(!w){msg('O navegador bloqueou a janela de impressão. Libere pop-ups para o ERP.',true);return;}
+    w.document.write('<!doctype html><meta charset="utf-8"><title>Voucher '+san(v.codigo)+'</title><style>body{font-family:Arial,sans-serif;color:#2e1065;margin:0;padding:24px;background:#fff}'
+      +'.c{border:3px solid #c9a227;border-radius:14px;padding:22px;text-align:center}h1{margin:0 0 4px;font-size:22px;color:#5b21b6}.cod{font-family:monospace;font-size:38px;letter-spacing:6px;font-weight:800;color:#5b21b6;margin:14px 0}'
+      +'p{margin:6px 0;font-size:15px}small{display:block;margin-top:14px;color:#555;font-size:12px;line-height:1.4}</style>'
+      +'<div class="c"><h1>EXIT GAMES · Voucher</h1><p>Crédito de reserva não aproveitada</p><div class="cod">'+san(v.codigo)+'</div>'
+      +'<p><b>'+san(v.nome)+'</b></p><p>Valor: <b>'+fM(v.valor)+'</b></p><p>Válido até <b>'+dBR(v.validade)+'</b></p>'
+      +'<small>Vale somente na unidade onde foi emitido, em nova reserva paga no balcão. Não é trocado por dinheiro. Apresente este código ao atendente.</small></div><script>window.onload=function(){window.print();}<\/script>');
+    w.document.close();
+  };
+
+  // quando a janela "Reservas online" abre, monta a seção do voucher (sem mexer na função original)
+  var _orig=window.rsvAbrir;
+  if(typeof _orig==='function'){
+    window.rsvAbrir=function(){
+      var r=_orig.apply(this,arguments);
+      _cands=[];_ult=null;
+      carregarAtivos().then(desenhar).catch(function(){});
+      return r;
+    };
+  }
+  console.log('🎟️ [v116] Voucher digital das reservas online ativo');
 })();
   </script>
   <!-- [v115] 16/12/2026: PROGRAMAÇÃO DAS RESERVAS ONLINE — por unidade e por sala:

@@ -1048,6 +1048,7 @@ function cardHtml(s){
   var un=unById(s.unidade_id);
   var nh=jogosHoje(s.id);
   h+='<div class="rc-cnt">🎮 '+(ses?'Jogo nº '+numJogo(ses)+' de hoje':(nh?nh+(nh===1?' jogo':' jogos')+' hoje':'Nenhum jogo hoje'))+'</div>';
+  try{if(window.filaBox)h+=window.filaBox(s,ses,op)}catch(e){}
   if(ses){var nj=ses.jogadores||0,mx=30;
     h+='<div class="jog'+(!nj&&ses.status!=='aguardando'?' alerta':'')+'">👥 Jogadores:'+(op?'<button data-jog="'+s.id+'|-1"'+(nj<=2?' disabled':'')+' aria-label="Menos um jogador">−</button>':'')+'<b>'+(nj||'—')+'</b>'+(op?'<button data-jog="'+s.id+'|1"'+(nj>=mx?' disabled':'')+' aria-label="Mais um jogador">+</button>':'')+(nj?'':'<span class="falta">'+(ses.status!=='aguardando'?'⚠ informe o nº de jogadores':'informe')+'</span>')+'</div>';
     if(op&&!nj&&ses.status!=='aguardando')h+='<div class="jpick"><input type="text" inputmode="numeric" maxlength="2" placeholder="nº" data-jin="'+s.id+'"><button data-jset="'+s.id+'">OK</button></div>';}
@@ -1158,6 +1159,7 @@ function segPane(s,ses,tb){
 function bindCard(s){
   var c=$('card_'+s.id);if(!c)return;
   var q=function(sel,fn){c.querySelectorAll(sel).forEach(fn)};
+  try{if(window.filaBind)window.filaBind(s,c)}catch(e){}
   q('[data-jset]',function(b){var inp=b.parentNode.querySelector('[data-jin]');
     var salvar=async function(){var ses=sesDe(s.id);if(!ses)return;var n=parseInt(String(inp.value).replace(/\D/g,''),10);
       if(!(n>=2&&n<=30)){toast('Digite um número de 2 a 30.');inp.focus();return}
@@ -1804,5 +1806,159 @@ init();
 
 </script>
 <script src="gm-ia.js?v=1"></script>
+<style id="fila-erp-css">
+#filaErp{position:fixed;left:0;right:0;bottom:0;z-index:9000;background:#4C1D95;color:#fff;border-top:3px solid #C9A227;font-family:inherit;padding:8px 12px;display:none;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+#filaErp .ti{font-weight:800;color:#C9A227;margin-right:4px}
+#filaErp .it{background:rgba(255,255,255,.12);border-radius:8px;padding:5px 10px;white-space:nowrap}
+#filaErp .it.perto{background:#C9A227;color:#2E1065;font-weight:800}
+#filaErp .it.atrasado{background:#B91C1C;color:#fff;font-weight:800}
+#filaErp .mudo{opacity:.75}
+#filaErp .cfgbtn{margin-left:auto;background:#C9A227;color:#2E1065;border:0;border-radius:8px;padding:5px 12px;font-weight:800;cursor:pointer;font-size:13px}
+</style>
+<script id="fila-erp-js">
+/* Fila do dia vinda do ERP (mesmo navegador): só exibe. Não grava nada em banco. */
+(function(){
+  var CANAL='exit_fila_v1',CHAVE='exit_fila_hoje_v1',ULT=null,MAX_VELHO=120000;
+  function esc(t){var d=document.createElement('div');d.textContent=String(t==null?'':t);return d.innerHTML}
+  function minDe(h){var p=String(h||'').split(':');return (parseInt(p[0],10)||0)*60+(parseInt(p[1],10)||0)}
+  function caixa(){var b=document.getElementById('filaErp');if(!b){b=document.createElement('div');b.id='filaErp';b.setAttribute('role','status');document.body.appendChild(b)}return b}
+  function desenhar0(){
+    var b=caixa();
+    if(!ULT){b.style.display='none';return}
+    var velho=Date.now()-ULT.t>MAX_VELHO;
+    var agora=new Date(),am=agora.getHours()*60+agora.getMinutes();
+    var itens=(ULT.itens||[]).filter(function(i){return minDe(i.h)>=am-10}).slice(0,6);
+    if(velho){b.style.display='flex';b.innerHTML='<span class="ti">📋 Fila do dia</span><span class="mudo">Sem sinal do ERP. Confira se o ERP está aberto e logado na unidade.</span>';return}
+    if(!itens.length){b.style.display='flex';b.innerHTML='<span class="ti">📋 Fila do dia</span><span class="mudo">Nenhum jogo marcado nas próximas horas.</span>';return}
+    b.style.display='flex';
+    b.innerHTML='<span class="ti">📋 Próximos jogos</span>'+itens.map(function(i){
+      var d=minDe(i.h)-am,cls=d<0?' atrasado':(d<=15?' perto':''),tx=d<0?('atrasado '+(-d)+' min'):(d===0?'agora':(d<=15?'em '+d+' min':''));
+      return '<span class="it'+cls+'">'+esc(i.h)+' · '+esc(i.sala)+' · '+esc(i.nome)+(i.pessoas?' · '+esc(i.pessoas)+' pessoas':'')+(tx?' · '+tx:'')+'</span>'}).join('');
+  }
+  function receber(f){if(f&&f.v===1&&f.dia===(function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()){if(!f.forca&&ULT&&f.t<ULT.t&&Date.now()-f.t<120000)return;var sig=JSON.stringify(f.itens||[]),mudou=!ULT||ULT._sig!==sig;f._sig=sig;ULT=f;desenhar();if(mudou&&typeof renderAll==='function'){try{renderAll()}catch(e){}}}}
+  try{var raw=localStorage.getItem(CHAVE);if(raw)receber(JSON.parse(raw))}catch(e){}
+  try{var bc=new BroadcastChannel(CANAL);bc.onmessage=function(e){receber(e.data)}}catch(e){}
+  window.addEventListener('storage',function(e){if(e.key===CHAVE&&e.newValue){try{receber(JSON.parse(e.newValue))}catch(x){}}});
+
+  /* ---- fila pela internet (outro computador/cidade): código da unidade + senha do Painel, guardados neste PC ---- */
+  var CFG_K='exit_fila_cfg_v1',SUPA='https://utivaczfuuazspychdxt.supabase.co',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV0aXZhY3pmdXVhenNweWNoZHh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3NjI2OTMsImV4cCI6MjA5NTMzODY5M30.fKq1xIBNtxgv8bhynC4CzxI4LOPdN_mSHIR_t1pEohs',STAT='';
+  function cfg(){try{var c=JSON.parse(localStorage.getItem(CFG_K)||'null');return c&&c.u&&c.t?c:null}catch(e){return null}}
+  function textoStat(){return STAT==='codigo'?'Código ou senha errados. Toque em ⚙ para corrigir.':STAT==='offline'?'Sem internet neste computador.':STAT==='semsql'?'A fila ainda não foi criada no banco.':'Aguardando o ERP desta unidade.'}
+  async function lerRemoto(u,t){
+    var r=await fetch(SUPA+'/rest/v1/rpc/fila_ler',{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_unidade:u,p_token:t})});
+    if(r.status===404)return {erro:'semsql'};
+    if(r.status===400||r.status===401||r.status===403)return {erro:'codigo'};
+    if(!r.ok)return {erro:'offline'};
+    return {d:await r.json()}}
+  async function puxar(){
+    var c=cfg();if(!c)return;
+    try{var x=await lerRemoto(c.u,c.t);
+      if(x.erro){STAT=x.erro;desenhar();return}
+      var d=x.d;STAT='ok';
+      if(d&&d.idade_s!=null){receber({v:1,t:Date.now()-d.idade_s*1000,dia:d.dia,itens:d.itens||[],forca:true})}else{STAT='semerp';desenhar()}
+    }catch(e){STAT='offline';desenhar()}}
+  function fecharCfg(){var m=document.getElementById('filaCfgModal');if(m)m.remove()}
+  function abrirCfg(){
+    fecharCfg();var c=cfg()||{u:'',t:''};
+    var m=document.createElement('div');m.id='filaCfgModal';
+    m.style.cssText='position:fixed;inset:0;z-index:9500;background:rgba(46,16,101,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+    m.innerHTML='<div style="background:#fff;color:#1c1c24;border:2px solid #a8842f;border-radius:16px;max-width:420px;width:100%;padding:18px"><div style="font-size:18px;font-weight:800;color:#4C1D95">📋 Ligar a fila do ERP</div>'
+      +'<div style="font-size:13px;margin:8px 0 12px;color:#6c6f7d">No ERP, toque em <b>📋 Painel</b> (canto de baixo) e copie o código e a senha.</div>'
+      +'<label style="font-size:12px;font-weight:700">Código da unidade</label><input id="filaU" style="width:100%;padding:11px;font-size:16px;margin:4px 0 10px;border:1.5px solid #d7d7e2;border-radius:10px">'
+      +'<label style="font-size:12px;font-weight:700">Senha do Painel</label><input id="filaT" style="width:100%;padding:11px;font-size:15px;margin:4px 0 6px;border:1.5px solid #d7d7e2;border-radius:10px;font-family:monospace">'
+      +'<div id="filaMsg" style="min-height:20px;font-size:13px;font-weight:700"></div>'
+      +'<button type="button" id="filaSalvar" style="width:100%;padding:13px;margin-top:6px;border:0;border-radius:10px;background:#22a06b;color:#fff;font-size:15px;font-weight:800;cursor:pointer">Salvar e testar</button>'
+      +'<div style="display:flex;gap:8px;margin-top:8px"><button type="button" id="filaCancelar" style="flex:1;padding:10px;border:1.5px solid #d7d7e2;border-radius:10px;background:#fff;font-weight:700;cursor:pointer">Fechar</button>'+(cfg()?'<button type="button" id="filaDesligar" style="flex:1;padding:10px;border:1.5px solid #e5484d;border-radius:10px;background:#fff;color:#e5484d;font-weight:700;cursor:pointer">Desligar</button>':'')+'</div></div>';
+    document.body.appendChild(m);
+    document.getElementById('filaU').value=c.u;document.getElementById('filaT').value=c.t;
+    var msg=document.getElementById('filaMsg');
+    document.getElementById('filaCancelar').onclick=fecharCfg;
+    var dl=document.getElementById('filaDesligar');if(dl)dl.onclick=function(){try{localStorage.removeItem(CFG_K)}catch(e){}ULT=null;STAT='';fecharCfg();desenhar()};
+    document.getElementById('filaSalvar').onclick=async function(){
+      var u=document.getElementById('filaU').value.trim(),t=document.getElementById('filaT').value.trim();
+      if(!u||!t){msg.style.color='#e5484d';msg.textContent='Preencha os dois campos.';return}
+      msg.style.color='#6c6f7d';msg.textContent='Testando…';
+      try{var x=await lerRemoto(u,t);
+        if(x.erro==='codigo'){msg.style.color='#e5484d';msg.textContent='Código ou senha errados.';return}
+        if(x.erro==='semsql'){msg.style.color='#e5484d';msg.textContent='A fila ainda não foi criada no banco.';return}
+        if(x.erro){msg.style.color='#e5484d';msg.textContent='Sem internet. Tente de novo.';return}
+        try{localStorage.setItem(CFG_K,JSON.stringify({u:u,t:t}))}catch(e){}
+        msg.style.color='#22a06b';msg.textContent='✔ Ligado. A fila aparece assim que o ERP enviar.';
+        puxar();setTimeout(fecharCfg,1200)
+      }catch(e){msg.style.color='#e5484d';msg.textContent='Sem internet. Tente de novo.'}}}
+  function desenhar(){
+    var c=cfg(),b=caixa();
+    if(!ULT){
+      b.style.display='flex';
+      b.innerHTML='<span class="ti">📋 Fila do dia</span><span class="mudo">'+(c?textoStat():'Não ligada ao ERP.')+'</span>'}
+    else desenhar0();
+    var g=document.createElement('button');g.type='button';g.className='cfgbtn';g.textContent=c?'⚙':'Ligar';g.title='Ligar a fila do ERP';g.onclick=abrirCfg;b.appendChild(g)}
+  setInterval(puxar,15000);setTimeout(puxar,1500);
+  setInterval(desenhar,15000);
+  window.__filaErp={receber:receber,desenhar:desenhar,dados:function(){return ULT},puxar:puxar};
+})();
+</script>
+
+<style id="fila-card-css">
+.fila-box{background:var(--accbg);border:1.5px solid var(--acc);border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:13.5px;line-height:1.45}
+.fila-box .ft{font-weight:800;color:var(--acc2)}
+.fila-box .fn{font-weight:600;margin-top:2px}
+.fila-box.perto{border-color:#e8b400;background:#fff1c2}
+.fila-box.atrasado{border-color:#e5484d;background:var(--badbg)}
+.fila-go{width:100%;margin-top:8px;padding:13px;font-size:15px;font-weight:800;background:var(--ok);color:#fff;border:0;border-radius:10px;cursor:pointer}
+.fila-go:disabled{opacity:.6;cursor:default}
+</style>
+<script id="fila-card-js">
+/* Fila do ERP dentro do cartão da sala: mostra o próximo jogo e deixa o game master só confirmar o número de jogadores. */
+(function(){
+  var KU='exit_fila_usados_v1',MAX_VELHO=300000;
+  function norm(t){return String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function esc2(t){var d=document.createElement('div');d.textContent=String(t==null?'':t);return d.innerHTML}
+  function minDe(h){var p=String(h||'').split(':');return (parseInt(p[0],10)||0)*60+(parseInt(p[1],10)||0)}
+  function hojeK(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+  function agoraMin(){var d=new Date();return d.getHours()*60+d.getMinutes()}
+  function chave(i){return norm(i.sala)+'|'+i.h+'|'+norm(i.nome)}
+  function usados(){try{var o=JSON.parse(localStorage.getItem(KU)||'null');if(o&&o.dia===hojeK()&&o.m)return o}catch(e){}return {dia:hojeK(),m:{}}}
+  function salvaU(o){try{localStorage.setItem(KU,JSON.stringify(o))}catch(e){}}
+  function dados(){var f=window.__filaErp&&window.__filaErp.dados&&window.__filaErp.dados();if(!f||Date.now()-f.t>MAX_VELHO)return null;return f}
+  function dela(s,f){var n=norm(s.nome);return (f.itens||[]).filter(function(i){var m=norm(i.sala);return m&&n&&(m===n||m.indexOf(n)>=0||n.indexOf(m)>=0)})}
+  function pessoasOk(i){var n=parseInt(i&&i.pessoas,10);return n>=2&&n<=30?n:0}
+  function minSes(ses){var d=new Date(ses.criado_em);return d.getHours()*60+d.getMinutes()}
+  // acha o jogo da fila que corresponde a esta sala/sessão
+  function achar(s,ses){
+    var f=dados();if(!f)return null;var us=usados(),its=dela(s,f),am=agoraMin();
+    if(!ses){
+      var livres=its.filter(function(i){return !us.m[chave(i)]&&minDe(i.h)>=am-45&&minDe(i.h)<=am+90}).sort(function(a,b){return minDe(a.h)-minDe(b.h)});
+      return livres[0]?{i:livres[0],modo:'start'}:null}
+    var ms=minSes(ses),melhor=null;
+    its.forEach(function(i){var k=chave(i);if(us.m[k]&&us.m[k]!==ses.id)return;var d=Math.abs(minDe(i.h)-ms);if(d<=50&&(!melhor||d<melhor.d))melhor={i:i,d:d,k:k}});
+    if(!melhor)return null;
+    if(!us.m[melhor.k]){us.m[melhor.k]=ses.id;salvaU(us)}
+    return {i:melhor.i,modo:'conf'}}
+  window.filaBox=function(s,ses,op){
+    var a=achar(s,ses);if(!a)return '';
+    var i=a.i,n=pessoasOk(i),d=minDe(i.h)-agoraMin();
+    if(a.modo==='conf'){
+      if(ses.jogadores||ses.status==='aguardando'||!n||!op)return '';
+      return '<div class="fila-box perto" data-fila-box="'+s.id+'"><div class="ft">📋 Reserva de '+esc2(i.nome)+' · '+esc2(i.h)+'</div><div class="fn">Reserva diz '+n+' pessoas. Confira com o grupo.</div><button class="fila-go" data-fila="conf" data-fk="'+esc2(chave(i))+'">✔ Confirmar '+n+' jogadores</button></div>'}
+    var cls=d<0?' atrasado':(d<=15?' perto':''),tx=d<0?' · atrasado '+(-d)+' min':(d===0?' · agora':(d<=60?' · em '+d+' min':''));
+    return '<div class="fila-box'+cls+'" data-fila-box="'+s.id+'"><div class="ft">📋 Próximo jogo · '+esc2(i.h)+tx+'</div><div class="fn">'+esc2(i.nome)+(n?' · '+n+' pessoas':'')+'</div>'+(op&&n?'<button class="fila-go" data-fila="start" data-fk="'+esc2(chave(i))+'">▶ Iniciar com '+n+' jogadores</button>':'')+'</div>'};
+  window.filaBind=function(s,c){
+    c.querySelectorAll('[data-fila]').forEach(function(b){b.onclick=async function(){
+      var f=dados(),it=f&&(f.itens||[]).filter(function(x){return chave(x)===b.dataset.fk})[0],n=pessoasOk(it);
+      if(!it||!n){toast('A reserva mudou. Confira o número de jogadores à mão.');return}
+      b.disabled=true;
+      try{
+        if(b.dataset.fila==='start'&&!sesDe(s.id)){var fim=fimDe(s.id);if(fim)dispensadas[fim.id]=1;await iniciar(s)}
+        var ses=sesDe(s.id);if(!ses){b.disabled=false;return}
+        var x=await sb.from('sessoes').update({jogadores:n}).eq('id',ses.id);
+        if(falhouComando(x)){b.disabled=false;return}
+        ses.jogadores=n;
+        var us=usados();us.m[chave(it)]=ses.id;salvaU(us);
+        await ev(ses.id,'Jogadores confirmados pela reserva: '+n+' ('+it.nome+', '+it.h+')');
+        renderAll()
+      }catch(e){b.disabled=false;toast('Não consegui confirmar. Informe o número à mão.')}}})};
+})();
+</script>
 </body>
 </html>

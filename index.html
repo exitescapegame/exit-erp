@@ -29307,5 +29307,100 @@ function runFinancialTests() {
   console.log('⏰ [v118] janela do atendente aos +5 min');
 })();
 
+
+/* [v121] 16/12/2026 — Fila do dia do ERP para o Painel de Salas (mesmo navegador/computador).
+   Só LÊ o DB do ERP e publica um resumo em BroadcastChannel + localStorage. Não grava nada no ERP nem em banco. */
+(function(){
+  'use strict';
+  if(window.__v121)return;
+  var CANAL='exit_fila_v1',CHAVE='exit_fila_hoje_v1';
+  var bc=null;try{bc=new BroadcastChannel(CANAL);}catch(e){}
+  function minDe(h){var p=String(h||'').split(':');return (parseInt(p[0],10)||0)*60+(parseInt(p[1],10)||0);}
+  function resolvido(o){return !!(o._jogoEfetivado||o.statusJogo==='concluido'||o.statusJogo==='no_show'||o.statusJogo==='atrasado'||o._atrasoMin>0);}
+  function nomeDe(o){return o.clienteNome||o.nomeReserva||((o.clienteId&&(DB.clientes||[]).find(function(c){return c.id===o.clienteId;}))||{}).nome||'Cliente';}
+  function primeiro(n){return String(n||'').trim().split(/\s+/)[0]||'Cliente';}
+  function salaNome(sId){var s=(DB.salas||[]).find(function(x){return String(x.id)===String(sId);});return s?s.nome:'Sala';}
+  function montar(){
+    if(typeof DB==='undefined'||!DB||typeof UA==='undefined'||!UA)return null;
+    var hj=hoje(),itens=[];
+    (DB.vendas||[]).forEach(function(v){
+      if(v.data!==hj||v.status!=='confirmado'||!v.horario||resolvido(v))return;
+      itens.push({sala:salaNome(v.salaId),h:v.horario,nome:primeiro(nomeDe(v)),pessoas:v.qtdJogadores||v.qtdPessoas||null});
+    });
+    (DB.eventos||[]).forEach(function(e){
+      if(e.tipo!=='reserva'||e.status==='cancelado'||e.data!==hj||!e.hora||resolvido(e))return;
+      var ss=(e.salaIds&&e.salaIds.length?e.salaIds:[e.salaId]).filter(Boolean);
+      (ss.length?ss:[null]).forEach(function(sid){itens.push({sala:sid==null?'Sala':salaNome(sid),h:e.hora,nome:primeiro(nomeDe(e)),pessoas:e.qtdJogadores||e.qtdPessoas||null});});
+    });
+    itens.sort(function(a,b){return minDe(a.h)-minDe(b.h);});
+    return {v:1,t:Date.now(),dia:hj,itens:itens};
+  }
+  function publicar(){
+    var f;try{f=montar();}catch(e){return null;}
+    if(!f)return null;
+    try{localStorage.setItem(CHAVE,JSON.stringify(f));}catch(e){}
+    try{if(bc)bc.postMessage(f);}catch(e){}
+    try{postar(f);}catch(e){}
+    return f;
+  }
+
+  /* ---- publicação pela internet (RPC fila_publicar): a unidade vem do login do ERP ---- */
+  var ultSig='',ultPost=0,bloqueadoAte=0,ESTADO='aguardando';
+  function sessaoU(){var s=window._unidadeSession;return (s&&s.access_token&&s.unidade_id)?s:null;}
+  async function postar(f){
+    var s=sessaoU();
+    if(!s){ESTADO='sem-login';return;}
+    if(s.expires_at&&Date.now()>=s.expires_at){ESTADO='sessao-vencida';return;}
+    if(Date.now()<bloqueadoAte)return;
+    var sig=JSON.stringify(f.itens);
+    if(sig===ultSig&&Date.now()-ultPost<60000)return;
+    try{
+      var r=await fetch(SUPA_URL+'/rest/v1/rpc/fila_publicar',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+s.access_token,'Content-Type':'application/json'},body:JSON.stringify({p_itens:f.itens})});
+      if(r.ok){ultSig=sig;ultPost=Date.now();ESTADO='ok';}
+      else{ESTADO=r.status===404?'sem-sql':('erro '+r.status);bloqueadoAte=Date.now()+((r.status===404||r.status===403)?300000:30000);}
+    }catch(e){ESTADO='offline';bloqueadoAte=Date.now()+30000;}
+  }
+  async function codigoPainel(){
+    var s=sessaoU();if(!s)throw new Error('Entre no ERP com o login da unidade.');
+    var r=await fetch(SUPA_URL+'/rest/v1/rpc/fila_codigo_painel',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+s.access_token,'Content-Type':'application/json'},body:'{}'});
+    if(r.status===404)throw new Error('O SQL da fila ainda não foi aplicado no Supabase.');
+    if(r.status===403)throw new Error('Só gerente ou administrador vê o código do Painel.');
+    if(!r.ok)throw new Error('Erro '+r.status);
+    return r.json();
+  }
+  function fecharCodigo(){var d=document.getElementById('v121Modal');if(d)d.remove();}
+  async function abrirCodigo(){
+    fecharCodigo();
+    var d=document.createElement('div');d.id='v121Modal';
+    d.style.cssText='position:fixed;inset:0;z-index:99997;background:rgba(46,16,101,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+    d.innerHTML='<div style="background:#FBFAFD;color:#2E1065;border:2px solid #C9A227;border-radius:16px;max-width:440px;width:100%;padding:18px;font-family:inherit"><div style="font-size:18px;font-weight:800;color:#5B21B6">📋 Fila do dia no Painel de Salas</div><div id="v121Corpo" style="margin-top:10px;font-size:14px;line-height:1.5">Carregando…</div><button type="button" id="v121Fechar" style="margin-top:14px;width:100%;padding:12px;border-radius:10px;border:2px solid #5B21B6;background:#fff;color:#5B21B6;font-weight:800;font-size:15px;cursor:pointer">Fechar</button></div>';
+    document.body.appendChild(d);
+    document.getElementById('v121Fechar').onclick=fecharCodigo;
+    d.addEventListener('click',function(e){if(e.target===d)fecharCodigo();});
+    var corpo=document.getElementById('v121Corpo');
+    try{
+      var c=await codigoPainel();
+      corpo.innerHTML='<div>No computador do <b>Painel de Salas</b> desta unidade, toque em <b>Ligar</b> na faixa roxa do rodapé e digite:</div>'
+        +'<div style="margin-top:10px;background:#F6EFDC;border:1px solid #C9A227;border-radius:10px;padding:10px"><div>Código da unidade: <b id="v121U" style="font-size:20px"></b></div><div style="margin-top:6px">Senha do Painel: <b id="v121T" style="font-size:16px;word-break:break-all;font-family:monospace"></b></div></div>'
+        +'<div style="margin-top:10px;font-size:12px;color:#5B5168">Estado da publicação: <b id="v121E"></b>. O ERP precisa ficar aberto e logado nesta unidade.</div>';
+      document.getElementById('v121U').textContent=c.unidade;
+      document.getElementById('v121T').textContent=c.token;
+      var rot={'ok':'enviando certo','aguardando':'aguardando o primeiro envio','sem-login':'sem login de unidade','sessao-vencida':'sessão vencida, entre de novo','offline':'sem internet','sem-sql':'SQL não aplicado'};
+      document.getElementById('v121E').textContent=rot[ESTADO]||ESTADO;
+    }catch(e){corpo.textContent=e.message||'Não consegui carregar.';}
+  }
+  function botao(){
+    if(document.getElementById('v121Btn')||!sessaoU())return;
+    var b=document.createElement('button');b.type='button';b.id='v121Btn';b.textContent='📋 Painel';
+    b.title='Ligar a fila do dia ao Painel de Salas';
+    b.style.cssText='position:fixed;left:8px;bottom:8px;z-index:9000;padding:5px 10px;border-radius:999px;border:1.5px solid #C9A227;background:#fff;color:#4C1D95;font-size:11px;font-weight:700;opacity:.8;cursor:pointer';
+    b.onclick=abrirCodigo;document.body.appendChild(b);
+  }
+  window.__v121={publicar:publicar,montar:montar,estado:function(){return ESTADO;},abrirCodigo:abrirCodigo};
+  setInterval(function(){publicar();botao();},15000);
+  setTimeout(publicar,3000);
+  console.log('📋 [v121] fila do dia publicada para o Painel de Salas');
+})();
+
 </script>
 </body></html>

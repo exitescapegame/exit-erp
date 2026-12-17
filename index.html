@@ -10345,11 +10345,11 @@ function rVendas(){
     .filter(v=>!_fPgto||(v.pagamentos||[]).some(p=>p.metodo===_fPgto)||(v.formaPagamento===_fPgto))
     .filter(v=>!_fCliente||String(v.clienteId)===_fCliente)
     .filter(v=>!_fSala||String(v.salaId)===_fSala)
-    .slice().reverse();
+    .slice().reverse().sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
   const tot=vs.filter(v=>v.status!=='cancelado'&&v.status!=='cancelada').reduce((s,v)=>s+(parseFloat(v.valorTotal)||parseFloat(v.valor)||0),0);
   const filtroHtml=isAdm()&&DB.unidades.length>1?`<select style="width:160px" onchange="window._vendasFiltroUnidade=this.value;renderPage()"><option value="">Todas as unidades</option>${DB.unidades.map(u=>`<option value="${u.id}" ${_fu==u.id?'selected':''}>${san(u.nome)}</option>`).join('')}</select>`:'';
-  const filtroBusca=`<input type="date" title="De" style="width:130px" value="${_fDe}" onchange="window._vendasFiltroDe=this.value;renderPage()">
-    <input type="date" title="Até" style="width:130px" value="${_fAte}" onchange="window._vendasFiltroAte=this.value;renderPage()">
+  const filtroBusca=`<input type="date" title="De" style="width:150px;padding:8px" value="${_fDe}" onchange="window._vendasFiltroDe=this.value;renderPage()">
+    <input type="date" title="Até" style="width:150px;padding:8px" value="${_fAte}" onchange="window._vendasFiltroAte=this.value;renderPage()">
     <input type="number" placeholder="Valor mín" title="Valor mínimo" style="width:90px" value="${_fMin}" onchange="window._vendasFiltroMin=this.value;renderPage()">
     <input type="number" placeholder="Valor máx" title="Valor máximo" style="width:90px" value="${_fMax}" onchange="window._vendasFiltroMax=this.value;renderPage()">
     <select title="Forma de pagamento" style="width:110px" onchange="window._vendasFiltroPgto=this.value;renderPage()">
@@ -10370,6 +10370,23 @@ function rVendas(){
       ${((_fu?DB.salas.filter(s=>String(s.unidadeId)===_fu):DB.salas)||[]).map(s=>`<option value="${s.id}" ${_fSala===String(s.id)?'selected':''}>${san(s.nome||'—')}</option>`).join('')}
     </select>
     ${(_fDe||_fAte||_fMin||_fMax||_fPgto||_fCliente||_fSala)?`<button class="btn bg bxs" onclick="window._vendasFiltroDe='';window._vendasFiltroAte='';window._vendasFiltroMin='';window._vendasFiltroMax='';window._vendasFiltroPgto='';window._vendasFiltroCliente='';window._vendasFiltroSala='';renderPage()">✕ Limpar</button>`:''}`;
+  // [v128] atalhos de período e agrupamento por dia
+  const _pd=n=>String(n).padStart(2,'0'), _isoD=d=>d.getFullYear()+'-'+_pd(d.getMonth()+1)+'-'+_pd(d.getDate());
+  const _h=hoje(), _hd=new Date(_h+'T12:00:00');
+  const _ont=new Date(_hd);_ont.setDate(_ont.getDate()-1);
+  const _7d=new Date(_hd);_7d.setDate(_7d.getDate()-6);
+  const _atalhos=[['Hoje',_h,_h],['Ontem',_isoD(_ont),_isoD(_ont)],['Últimos 7 dias',_isoD(_7d),_h],['Este mês',_h.slice(0,8)+'01',_h],['Tudo','','']];
+  const atalhosHtml=`<div class="br" style="gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center">${_atalhos.map(a=>`<button class="btn ${(_fDe===a[1]&&_fAte===a[2])?'bp':'bg'}" style="padding:9px 16px;font-size:13px" onclick="window._vendasFiltroDe='${a[1]}';window._vendasFiltroAte='${a[2]}';renderPage()">${a[0]}</button>`).join('')}<span style="font-size:12px;color:var(--text3)">ou escolha as datas no alto da tela</span></div>`;
+  const _dias={};
+  vs.forEach(v=>{const d=_dias[v.data]||(_dias[v.data]={n:0,t:0});if(v.status!=='cancelado'&&v.status!=='cancelada'){d.n++;d.t+=(parseFloat(v.valorTotal)||parseFloat(v.valor)||0);}});
+  const _nCols=3+(podeVerMetas?3:0)+1+(podeVerRH?1:0)+4;
+  const _cabDia=(i,v)=>{
+    if(i>0&&vs[i-1].data===v.data)return '';
+    const dt=new Date(v.data+'T12:00:00');
+    let sem=isNaN(dt)?'':dt.toLocaleDateString('pt-BR',{weekday:'long'});sem=sem?sem.charAt(0).toUpperCase()+sem.slice(1):'';
+    const d=_dias[v.data]||{n:0,t:0};
+    return `<tr><td colspan="${_nCols}" style="background:#f3f0f8;color:#4B2C82;font-weight:700;padding:9px 12px;border-top:2px solid #C4A55E">${san(sem)}${sem?', ':''}${fD(v.data)} &nbsp;·&nbsp; ${d.n} ${d.n===1?'venda':'vendas'} &nbsp;·&nbsp; ${fM(d.t)}</td></tr>`;
+  };
   const badgeContexto=podeVerRH&&podeVerMetas
     ?'<span class="bdg b-ok" style="font-size:10px">Visão Completa</span>'
     :podeVerRH
@@ -10379,9 +10396,10 @@ function rVendas(){
   const thRH=podeVerRH?'<th>Vendedor</th>':'';
   return`<div class="ph"><div><div class="pt">🧾 Vendas</div></div><div class="br">${filtroHtml}${filtroBusca}${badgeContexto}<span style="font-size:14px;color:var(--accent);font-weight:700">Total: ${fM(tot)}</span></div></div>
   <div class="pb">
+  ${atalhosHtml}
   ${DB.unidades.length>1&&!_fu&&isAdm()?`<div class="g${Math.min(DB.unidades.length,4)}" style="margin-bottom:14px">${DB.unidades.map(u=>{const uv=DB.vendas.filter(v=>v.status!=='cancelado'&&v.status!=='cancelada'&&String(v.unidadeId)===String(u.id));const ut=uv.reduce((s,v)=>s+(v.valorTotal||v.valor||0),0);const uhj=DB.vendas.filter(v=>v.status!=='cancelado'&&v.status!=='cancelada'&&String(v.unidadeId)===String(u.id)&&v.data===hoje()).reduce((s,v)=>s+(v.valorTotal||v.valor||0),0);return`<div class="met yw"><div class="ml">${san(u.nome)}</div><div class="mv">${fM(ut)}</div><div class="ms">Hoje: ${fM(uhj)} • ${uv.length} vendas</div></div>`;}).join('')}</div>`:''}
   <div class="tw"><table><thead><tr><th>Data</th><th>Unidade</th><th>Tipo</th>${thMetas}<th>Valor</th>${thRH}<th>Cupom</th><th>Canal</th><th>Status</th><th></th></tr></thead><tbody>
-    ${vs.map(v=>{
+    ${vs.map((v,_i)=>{
       const s=DB.salas.find(x=>x.id==v.salaId);
       const u=DB.unidades.find(x=>String(x.id)===String(v.unidadeId));
       const op=DB.colaboradores.find(x=>String(x.id)===String(v.vendidoPor));
@@ -10390,7 +10408,7 @@ function rVendas(){
       const cupomInfo=v.cupom?`<span class="bdg b-pu" title="${san(v.cupom.tipo==='percentual'?v.cupom.valor+'%':'R$'+v.cupom.valor)}" style="cursor:help">🎟️ ${san(v.cupom.codigo)}</span>`:'<span style="color:var(--text3);font-size:11px">—</span>';
       const celMetas=podeVerMetas?`<td>${san(s?.nome||v.desc||'—')}</td><td>${v.horario||'—'}</td><td>${v.qtdJogadores||'—'}</td>`:'';
       const celRH=podeVerRH?`<td style="font-size:11px">${san(op?.nome||v.vendidoPor||'—')}</td>`:'';
-      return`<tr><td>${fD(v.data)}</td><td style="font-size:11px">${san(u?.nome||'—')}</td><td>${tp} ${termoIco}</td>${celMetas}<td>${fM(v.valorTotal||v.valor)}</td>${celRH}<td>${cupomInfo}</td><td>${san(v.canal||'')}</td><td><span class="bdg ${v.status==='cancelado'?'b-no':'b-ok'}">${v.status}</span></td><td style="display:flex;gap:4px">${v.status!=='cancelado'?`<button class="btn bg bxs" title="Reimprimir recibo" onclick="imprimirRecibo(DB.vendas.find(x=>x.id==='${v.id}'))">🖨️</button>`:''}${v.status!=='cancelado'&&v.tipo==='escape'&&(isAdm()||tP('fazer_vendas'))?`<button class="btn bxs" style="background:#25D366;color:#fff" title="WhatsApp cliente" onclick="abrirWhatsApp('${v.id}')">📱</button>`:''} ${v.status!=='cancelado'&&(isAdm()||tP('cancelar_vendas'))?`<button class="btn bg bxs" onclick="abrirCancelComSenha('${v.id}')">Cancelar</button>`:''}</td></tr>`;
+      return`${_cabDia(_i,v)}<tr><td>${fD(v.data)}</td><td style="font-size:11px">${san(u?.nome||'—')}</td><td>${tp} ${termoIco}</td>${celMetas}<td>${fM(v.valorTotal||v.valor)}</td>${celRH}<td>${cupomInfo}</td><td>${san(v.canal||'')}</td><td><span class="bdg ${v.status==='cancelado'?'b-no':'b-ok'}">${v.status}</span></td><td style="display:flex;gap:4px">${v.status!=='cancelado'?`<button class="btn bg bxs" title="Reimprimir recibo" onclick="imprimirRecibo(DB.vendas.find(x=>x.id==='${v.id}'))">🖨️</button>`:''}${v.status!=='cancelado'&&v.tipo==='escape'&&(isAdm()||tP('fazer_vendas'))?`<button class="btn bxs" style="background:#25D366;color:#fff" title="WhatsApp cliente" onclick="abrirWhatsApp('${v.id}')">📱</button>`:''} ${v.status!=='cancelado'&&(isAdm()||tP('cancelar_vendas'))?`<button class="btn bg bxs" onclick="abrirCancelComSenha('${v.id}')">Cancelar</button>`:''}</td></tr>`;
     }).join('')}
   </tbody></table></div></div>`;
 }
@@ -12670,11 +12688,100 @@ function verPt(cId){
   const c=DB.colaboradores.find(x=>x.id===cId);const pp=rlsPontos().filter(p=>p.colaboradorId===cId&&p.saida).slice(-15).reverse();el('mSlotT').textContent=`Registros — ${c?.nome||''}`;el('mSlotB').innerHTML=pp.length?pp.map(p=>`<div class="fi"><div style="flex:1"><div style="font-size:12px">${fD(p.data)}</div><div style="font-size:10px;color:var(--text2)">${san(p.entradaHora)} → ${san(p.saidaHora)}</div></div><div style="font-size:12px;color:var(--accent)">${fDur(p.duracaoMs||0)}</div><div style="font-size:12px;font-weight:700;color:var(--success);margin-left:10px">${fM(p.valorDevido||0)}</div></div>`).join(''):'<div class="empty">Nenhum registro com saída.</div>';OM('mSlot');}
 
 // ── SALAS ─────────────────────────────
+// [v129] Aba "Desativadas": salas apagadas do cadastro, calculadas a partir das vendas antigas que ainda apontam para elas
+const _SALAS_DESAT_NOMES={'209':'Loira do Banheiro','1782481336066':'Bob Esponja','1782481534241':'Stinger Things'};
+// [v130] Só contam vendas a partir desta data (pedido do Tiago: antes de jan/2026 não importa)
+const _SALAS_DESAT_DESDE='2026-01-01';
+function _salasDesativadasDados(){
+  const ativas=new Set((DB.salas||[]).map(s=>String(s.id)));
+  const r={};
+  rlsVendas().forEach(v=>{
+    if(v.status==='cancelado'||v.status==='cancelada')return;
+    if(v.tipo==='tabuleiro'||v.tipo==='senior')return;
+    if(!v.data||v.data<_SALAS_DESAT_DESDE)return;
+    if(v.salaId==null||v.salaId===''||ativas.has(String(v.salaId)))return;
+    const k=String(v.salaId);
+    const o=r[k]||(r[k]={id:k,jogos:0,jogadores:0,total:0,ini:'',fim:'',unid:{},meses:{}});
+    const _jg=(parseInt(v.qtdJogadores)||0), _vl=(parseFloat(v.valorTotal!=null?v.valorTotal:v.valor)||0);
+    o.jogos++;o.jogadores+=_jg;o.total+=_vl;
+    const _mk=String(v.data).slice(0,7), _m=o.meses[_mk]||(o.meses[_mk]={jogos:0,jogadores:0,total:0});_m.jogos++;_m.jogadores+=_jg;_m.total+=_vl;
+    if(v.data){if(!o.ini||v.data<o.ini)o.ini=v.data;if(!o.fim||v.data>o.fim)o.fim=v.data;}
+    o.unid[v.unidadeId]=(o.unid[v.unidadeId]||0)+1;
+  });
+  return Object.values(r).sort((a,b)=>String(b.fim).localeCompare(String(a.fim)));
+}
+function _salasAbasHtml(){
+  const n=_salasDesativadasDados().length, ab=window._salasAba||'ativas';
+  const b=(k,t)=>`<button class="btn ${ab===k?'bp':'bg'} bsm" style="padding:9px 16px;font-size:13px" onclick="window._salasAba='${k}';renderPage()">${t}</button>`;
+  return `<div class="br" style="gap:8px;margin-bottom:14px">${b('ativas','Salas ativas')}${b('desativadas','Desativadas ('+n+')')}${b('comparativo','Comparativo')}</div>`;
+}
+// [v132] Comparativo de salas (ativas e desativadas): período, jogos, jogadores e faturamento, desde 01/01/2026
+function _salasComparativoDados(){
+  const ativas=new Set((DB.salas||[]).map(s=>String(s.id)));
+  const r={};
+  rlsVendas().forEach(v=>{
+    if(v.status==='cancelado'||v.status==='cancelada')return;
+    if(v.tipo==='tabuleiro'||v.tipo==='senior')return;
+    if(!v.data||v.data<_SALAS_DESAT_DESDE)return;
+    if(v.salaId==null||v.salaId==='')return;
+    const k=String(v.salaId);
+    const o=r[k]||(r[k]={id:k,ativa:ativas.has(k),jogos:0,jogadores:0,total:0,ini:'',fim:'',unid:{}});
+    o.jogos++;o.jogadores+=(parseInt(v.qtdJogadores)||0);o.total+=(parseFloat(v.valorTotal!=null?v.valorTotal:v.valor)||0);
+    if(!o.ini||v.data<o.ini)o.ini=v.data;if(!o.fim||v.data>o.fim)o.fim=v.data;
+    o.unid[v.unidadeId]=(o.unid[v.unidadeId]||0)+1;
+  });
+  const hj=hoje();
+  return Object.values(r).map(o=>{
+    const fimP=o.ativa?hj:o.fim;
+    const meses=Math.max(1,(parseInt(fimP.slice(0,4))-parseInt(o.ini.slice(0,4)))*12+(parseInt(fimP.slice(5,7))-parseInt(o.ini.slice(5,7)))+1);
+    o.fimP=fimP;o.meses=meses;o.porMes=o.total/meses;o.porJog=o.jogadores?o.total/o.jogadores:0;
+    return o;
+  }).sort((a,b)=>b.porMes-a.porMes);
+}
+function _rSalasComparativo(){
+  const L=_salasComparativoDados();
+  const nomeSala=o=>{const s=(DB.salas||[]).find(x=>String(x.id)===o.id);return s?s.nome:(_SALAS_DESAT_NOMES[o.id]||('Sala removida ('+o.id+')'));};
+  const td='padding:9px 8px;border-bottom:1px solid var(--border,#eee)';
+  const rows=L.map(o=>{
+    const uid=Object.keys(o.unid).sort((a,b)=>o.unid[b]-o.unid[a])[0];
+    const u=DB.unidades.find(x=>String(x.id)===String(uid));
+    const cz=o.ativa?'':'color:var(--text3);background:var(--bg2,#f6f4fa)';
+    return `<tr style="${cz}"><td style="${td}">${san(nomeSala(o))} <span class="bdg ${o.ativa?'b-ok':'b-pu'}">${o.ativa?'ativa':'desativada'}</span><div style="font-size:11px;color:var(--text3)">${san(u?.nome||'—')}</div></td><td style="${td}">${fD(o.ini)} a ${o.ativa?'hoje':fD(o.fim)}</td><td style="${td};text-align:right">${o.meses}</td><td style="${td};text-align:right">${o.jogos}</td><td style="${td};text-align:right">${o.jogadores}</td><td style="${td};text-align:right"><b>${fM(o.total)}</b></td><td style="${td};text-align:right">${fM(o.porMes)}</td><td style="${td};text-align:right">${fM(o.porJog)}</td></tr>`;
+  }).join('');
+  const th='padding:8px;text-align:right;font-size:11px;color:var(--text3);border-bottom:1px solid var(--border,#ddd)';
+  return `<div class="ph"><div><div class="pt">🚪 Salas</div></div></div>
+  <div class="pb">${_salasAbasHtml()}
+    ${L.length?`<div class="card"><div class="tw"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="${th};text-align:left">Sala</th><th style="${th};text-align:left">Período</th><th style="${th}">Meses</th><th style="${th}">Jogos</th><th style="${th}">Jogadores</th><th style="${th}">Faturamento</th><th style="${th}">Por mês</th><th style="${th}">Por jogador</th></tr></thead><tbody>${rows}</tbody></table></div></div><div style="margin-top:12px;font-size:12px;color:var(--text3)">Vendas lançadas no ERP desde 01/01/2026, sem canceladas e sem eventos. Ordenado por faturamento por mês. Meses = do primeiro jogo até hoje (ativas) ou até o último jogo (desativadas). Lucro depende do custo de cada sala, que o ERP não guarda.</div>`:'<div class="card"><div class="empty">Sem vendas por sala desde 01/01/2026.</div></div>'}
+  </div>`;
+}
+function _rSalasDesativadas(){
+  const L=_salasDesativadasDados();
+  const tj=L.reduce((s,o)=>s+o.jogadores,0), tt=L.reduce((s,o)=>s+o.total,0);
+  const cards=L.map(o=>{
+    const uid=Object.keys(o.unid).sort((a,b)=>o.unid[b]-o.unid[a])[0];
+    const u=DB.unidades.find(x=>String(x.id)===String(uid));
+    const nome=_SALAS_DESAT_NOMES[o.id]||('Sala removida ('+o.id+')');
+    const caixa=(l,v)=>`<div style="background:var(--bg2,#f6f4fa);border-radius:8px;padding:10px"><div style="font-size:11px;color:var(--text3)">${l}</div><div style="font-size:18px;font-weight:700">${v}</div></div>`;
+    return `<div class="sala-card"><div class="sala-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div class="sala-nome">${san(nome)}</div><span class="bdg b-pu">Desativada</span></div>
+      <div class="sala-meta">📍 ${san(u?.nome||'—')} &nbsp;|&nbsp; funcionou de ${fD(o.ini)} a ${fD(o.fim)}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px">${caixa('Jogos',o.jogos)}${caixa('Jogadores',o.jogadores)}${caixa('Faturamento',fM(o.total))}</div>
+      <div style="margin-top:12px;font-size:12px"><div style="font-weight:600;margin-bottom:4px">Mês a mês</div>${Object.keys(o.meses).sort().map(k=>{const m=o.meses[k];const nm=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][parseInt(k.slice(5,7))-1]||k;return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--border,#eee)"><span>${nm}/${k.slice(0,4)}</span><span style="color:var(--text2)">${m.jogos} jogos · ${m.jogadores} jogadores · <b>${fM(m.total)}</b></span></div>`;}).join('')}</div>
+    </div></div>`;
+  }).join('');
+  return `<div class="ph"><div><div class="pt">🚪 Salas</div></div></div>
+  <div class="pb">${_salasAbasHtml()}
+    ${L.length?`<div class="g2">${cards}</div><div style="margin-top:12px;font-size:12px;color:var(--text3)">Total das salas desativadas: ${tj} jogadores · ${fM(tt)}. Contam só as vendas lançadas no ERP a partir de 01/01/2026.</div>`:'<div class="card"><div class="empty">Nenhuma sala desativada com vendas registradas.</div></div>'}
+  </div>`;
+}
 function rSalas(){
   // RLS: não-ADM vê apenas salas da sua unidade
   const salasVisiveis = rlsSalas();
+  if(window._salasAba==='desativadas') return _rSalasDesativadas();
+  if(window._salasAba==='comparativo') return _rSalasComparativo();
   return`<div class="ph"><div><div class="pt">🚪 Salas</div></div><div class="br"><button class="btn bp bsm" onclick="abrirSala()">+ Nova Sala</button>${isAdm()||tP('tudo')?`<button class="btn bpu bsm" onclick="abrirJogo()">🎲 Cadastrar Jogo</button>`:''}</div></div>
   <div class="pb">
+    ${_salasAbasHtml()}
     <div class="g2">${salasVisiveis.map(s=>{const u=DB.unidades.find(x=>String(x.id)===String(s.unidadeId));const foto=s.fotoBase64||s.fotoUrl;
       const fotoHtml=foto
         ?`<img class="sala-img" src="${san(foto)}" alt="${san(s.nome)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="sala-ph" style="display:none">${s.emoji||'🚪'}<span class="sala-ph-lbl">Sem foto</span></div>`
@@ -13688,7 +13795,13 @@ function gmPollingVendas(){
   if(!vendasUnidade.length)return;
   // [v124] avisa só venda que o ERP nunca tinha visto; cancelar a mais nova não reavisa a anterior
   if(!window._gmVistas){window._gmVistas=new Set(vendasUnidade.map(v=>String(v.id)));_gmUltimaVendaId=vendasUnidade[0].id;return;} // inicialização
-  const novas=vendasUnidade.filter(v=>!window._gmVistas.has(String(v.id)));
+  // [v125] avisa só venda de HOJE criada nos últimos 5 min; vendas antigas que chegam ao abrir/sincronizar ficam em silêncio
+  const _agoraMs=Date.now();
+  const novas=vendasUnidade.filter(v=>{
+    if(window._gmVistas.has(String(v.id)))return false;
+    const t=Date.parse(v.criadoEm||'');
+    return v.data===hoje() && !isNaN(t) && (_agoraMs-t)<=5*60*1000 && (t-_agoraMs)<=60*1000;
+  });
   vendasUnidade.forEach(v=>window._gmVistas.add(String(v.id)));
   if(!novas.length)return; // sem novidade
   const ultima=novas[0];
@@ -28240,7 +28353,10 @@ function runFinancialTests() {
     function arred(x){ var p=Math.pow(10, Math.floor(Math.log10(x))); var r=x/p; return (r<=1?1:r<=2?2:r<=5?5:10)*p; }
     maxF = arred(maxF); maxJ = arred(maxJ);
     var bw = pw/n, s = '';
-    s += '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="'+_e(opts.titulo||'Gráfico')+'">';
+    // [v126] valores na hora ao passar o mouse (caixa própria, no lugar da dica lenta do navegador); clique na barra escolhe o mês
+    var vgId = 'vg'+(window._vgSeq = (window._vgSeq||0)+1);
+    (window._vgDados = window._vgDados||{})[vgId] = {rot:opts.rotTip||rotulos, fat:fat, jog:jog, qtd:opts.qtd||[], metas:metas, ate:(opts.ate!=null?opts.ate:n), chaves:opts.chaves||null};
+    s += '<div style="position:relative"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="'+_e(opts.titulo||'Gráfico')+'"><style>.vgh{fill:#7a5bb5;fill-opacity:0}.vgh:hover{fill-opacity:.10}</style>';
     for (var i=0;i<=4;i++){
       var y = mT+ph-ph*i/4;
       s += '<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+y+'" y2="'+y+'" stroke="#e8e4f0" stroke-width="1"/>';
@@ -28252,23 +28368,48 @@ function runFinancialTests() {
     for (var k=0;k<n;k++){
       var x0 = mL+bw*k, h = ph*fat[k]/maxF, bx = x0+bw*0.18, bwi = bw*0.64;
       var dest = opts.destaque!=null && k===opts.destaque;
-      s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="3" fill="'+(dest?COR_FAT:'#7a5bb5')+'"><title>'+_e(rotulos[k])+': '+_moeda(fat[k])+' · '+jog[k]+' jogadores</title></rect>';
+      if (dest) s += '<rect x="'+x0.toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="#f3f0f8"/>';
+      s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="3" fill="'+(dest?COR_FAT:'#7a5bb5')+'"/>';
+      if (opts.valores && fat[k]>0) s += '<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(mT+ph-h-4).toFixed(1)+'" text-anchor="middle" font-size="9" font-weight="700" fill="'+COR_FAT+'">'+_vgNum(fat[k])+'</text>';
       var cx = x0+bw/2, cy = mT+ph-ph*jog[k]/maxJ; pts.push(cx.toFixed(1)+','+cy.toFixed(1));
       if (gira) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+14)+'" text-anchor="end" font-size="10" fill="#555" transform="rotate(-40 '+cx.toFixed(1)+' '+(H-mB+14)+')">'+_e(rotulos[k])+'</text>';
       else if (k%passo===0) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+16)+'" text-anchor="middle" font-size="10" fill="#555">'+_e(rotulos[k])+'</text>';
     }
     metas.forEach(function(mv, k){ if (!mv) return;   // [v114] meta do mês: traço vermelho tracejado sobre a coluna
       var my = mT+ph-ph*mv/maxF, x0 = mL+bw*k;
-      s += '<line x1="'+(x0+bw*0.08).toFixed(1)+'" x2="'+(x0+bw*0.92).toFixed(1)+'" y1="'+my.toFixed(1)+'" y2="'+my.toFixed(1)+'" stroke="'+COR_META+'" stroke-width="2.5" stroke-dasharray="6 4"><title>Meta '+_e(rotulos[k])+': '+_moeda(mv)+'</title></line>';
+      s += '<line x1="'+(x0+bw*0.08).toFixed(1)+'" x2="'+(x0+bw*0.92).toFixed(1)+'" y1="'+my.toFixed(1)+'" y2="'+my.toFixed(1)+'" stroke="'+COR_META+'" stroke-width="2.5" stroke-dasharray="6 4"/>';
       s += '<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(my-5).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+COR_META+'">'+(gira ? Math.round(mv/1000) : 'Meta '+_moedaK(mv))+'</text>';
     });
     if (opts.ate!=null) pts = pts.slice(0, opts.ate);   // [v114] meses futuros: sem linha de jogadores
     s += '<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+COR_JOG+'" stroke-width="2.5" stroke-linejoin="round"/>';
-    pts.forEach(function(p, k){ var c=p.split(','); s += '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="3.5" fill="#fff" stroke="'+COR_JOG+'" stroke-width="2"><title>'+_e(rotulos[k])+': '+jog[k]+' jogadores</title></circle>'; });
-    s += '</svg>';
+    pts.forEach(function(p, k){ var c=p.split(','); s += '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="3.5" fill="#fff" stroke="'+COR_JOG+'" stroke-width="2"/>'; });
+    var _mesAtual = _hj().slice(0,7);
+    for (var q=0;q<n;q++){
+      var _clic = opts.clicavel && opts.chaves && opts.chaves[q] <= _mesAtual;
+      s += '<rect class="vgh" x="'+(mL+bw*q).toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+(H-mT-6)+'" onmousemove="window._vgTip(event,\''+vgId+'\','+q+')" onmouseleave="window._vgOut(\''+vgId+'\')" onclick="window._vgClick(event,\''+vgId+'\','+q+')"'+(_clic?' style="cursor:pointer"':'')+'/>';
+    }
+    s += '</svg><div id="'+vgId+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div>';
     s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> Faturamento (escala à esquerda)</span><span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(gira?' (em R$ mil)':'')+'</span>' : '')+'</div>';
     return s;
   }
+
+  function _vgNum(v){ return v>=1000 ? (v/1000).toFixed(v>=10000?0:1).replace('.',',') : String(Math.round(v)); }
+  window._vgTip = function(ev, id, i){
+    var d = (window._vgDados||{})[id], t = document.getElementById(id+'t'); if (!d || !t) return;
+    var h = '<div style="font-weight:700">'+_e(d.rot[i])+'</div>';
+    if (i >= d.ate) h += (d.metas[i] ? 'Meta: '+_moeda(d.metas[i]) : 'Sem dados')+'<br><span style="color:#6b6280">ainda não começou</span>';
+    else h += 'Faturamento: '+_moeda(d.fat[i])+'<br>Jogadores: '+d.jog[i]+(d.qtd[i]!=null?'<br>Jogos: '+d.qtd[i]:'')+(d.metas[i] ? '<br>Meta: '+_moeda(d.metas[i])+' ('+(d.fat[i]/d.metas[i]*100).toFixed(0)+'%)' : '');
+    t.innerHTML = h; t.style.display = 'block';
+    var box = t.parentNode.getBoundingClientRect(), x = ev.clientX-box.left+14, y = ev.clientY-box.top-10;
+    if (x+t.offsetWidth > box.width) x = ev.clientX-box.left-t.offsetWidth-14;
+    t.style.left = Math.max(0,x)+'px'; t.style.top = Math.max(0,y)+'px';
+  };
+  window._vgOut = function(id){ var t = document.getElementById(id+'t'); if (t) t.style.display = 'none'; };
+  window._vgClick = function(ev, id, i){
+    var d = (window._vgDados||{})[id]; if (!d) return;
+    if (d.chaves && d.chaves[i] && d.chaves[i] <= _hj().slice(0,7)) { window._vgMes = d.chaves[i]; renderPage(); return; }
+    window._vgTip(ev, id, i);
+  };
 
   function _var(atual, ant){
     if (!ant) return '<span style="color:#888">—</span>';
@@ -28290,11 +28431,14 @@ function runFinancialTests() {
     var hj = _hj(), mesHoje = hj.slice(0,7);
     var mes = window._vgMes || mesHoje;
     var vendas = _vendas(unid);
+    window._vgDados = {};
     var porMes = _agrupa(vendas, 7), porDia = _agrupa(vendas, 10);
 
     // 12 meses terminando no mês escolhido
-    var meses = []; for (var i=11;i>=0;i--) meses.push(_somaMes(mes, -i));
-    for (var f=1; f<=12; f++){ var mf=_somaMes(mes, f); if (_meta(mf)) meses.push(mf); else break; }   // [v114] mostra os próximos meses que têm meta
+    // [v126] os 12 meses ficam fixos (terminam no mês atual); escolher um mês só o destaca. Só recua se o mês escolhido for mais antigo que a janela.
+    var fimJan = (mes < _somaMes(mesHoje,-11)) ? _somaMes(mes,11) : mesHoje;
+    var meses = []; for (var i=11;i>=0;i--) meses.push(_somaMes(fimJan, -i));
+    for (var f=1; f<=12; f++){ var mf=_somaMes(fimJan, f); if (_meta(mf)) meses.push(mf); else break; }   // [v114] mostra os próximos meses que têm meta
     var gm = meses.map(function(m){ return porMes[m] || {fat:0,jog:0,qtd:0}; });
 
     var at = porMes[mes] || {fat:0,jog:0,qtd:0};
@@ -28309,7 +28453,7 @@ function runFinancialTests() {
     var semVenda = gd.filter(function(o){ return o.qtd===0; }).length;
 
     // Média por dia da semana nos 12 meses (até hoje; dias sem venda contam como zero)
-    var ini = meses[0]+'-01', sem = [0,1,2,3,4,5,6].map(function(){ return {fat:0,jog:0,dias:0}; });
+    var ini = _somaMes(mes,-11)+'-01', sem = [0,1,2,3,4,5,6].map(function(){ return {fat:0,jog:0,dias:0}; });
     var d0 = new Date(+ini.slice(0,4), +ini.slice(5,7)-1, 1), fim = _diasMes(mes); fim = fim[fim.length-1]; if (fim>hj) fim = hj;
     for (var dt = new Date(d0); ; dt.setDate(dt.getDate()+1)){
       var ds = dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
@@ -28336,19 +28480,19 @@ function runFinancialTests() {
       _caixa('Valor médio por jogador', _moeda(ticketJog), 'mês anterior: '+_moeda(ant.jog?ant.fat/ant.jog:0))+
       '</div>';
 
-    h += '<div class="card" style="margin-bottom:14px"><div class="ct">Últimos 12 meses</div>'+
-      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:11, metas: unid ? [] : meses.map(_meta), ate: meses.filter(function(m){ return m<=mesHoje; }).length})+
+    h += '<div class="card" style="margin-bottom:14px"><div class="ct">Últimos 12 meses</div><div style="font-size:11px;color:#6b6280;margin:-4px 0 6px">Passe o mouse na coluna para ver os valores. Clique numa barra para escolher o mês.</div>'+
+      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:meses.indexOf(mes), valores:true, clicavel:true, chaves:meses, qtd:gm.map(function(o){ return o.qtd; }), metas: unid ? [] : meses.map(_meta), ate: meses.filter(function(m){ return m<=mesHoje; }).length})+
       '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th>'+(unid?'':'<th>Meta</th>')+'<th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
       meses.map(function(m, k){ var o=gm[k], p=k? gm[k-1] : (porMes[_somaMes(m,-1)]||{fat:0});
         return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td>'+(unid?'':'<td>'+(_meta(m)?_moeda(_meta(m))+(o.fat?' ('+(o.fat/_meta(m)*100).toFixed(0)+'%)':''):'—')+'</td>')+'<td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+_var(o.fat, p.fat)+'</td></tr>'; }).reverse().join('')+
       '</tbody></table></div></div>';
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">Dia a dia — '+_mesLongo(mes)+'</div>'+
-      (dias.length ? _grafico(dias.map(function(d){ return d.slice(8); }), gd.map(function(o){ return +o.fat.toFixed(2); }), gd.map(function(o){ return o.jog; }), {titulo:'Dia a dia'}) : '<div class="empty">Sem dias neste mês.</div>')+
+      (dias.length ? _grafico(dias.map(function(d){ return d.slice(8); }), gd.map(function(o){ return +o.fat.toFixed(2); }), gd.map(function(o){ return o.jog; }), {titulo:'Dia a dia', qtd:gd.map(function(o){ return o.qtd; }), rotTip:dias.map(function(d){ return SEM[_diaSem(d)]+', '+d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4); })}) : '<div class="empty">Sem dias neste mês.</div>')+
       (semVenda ? '<div style="font-size:12px;color:#b45309;margin-top:8px">⚠️ '+semVenda+' dia(s) sem nenhuma venda lançada neste mês. Se a loja abriu, as vendas desses dias ainda não foram lançadas.</div>' : '')+
       '</div>';
 
-    h += '<div class="card"><div class="ct">Média por dia da semana — '+_mesRot(meses[0])+' a '+_mesRot(mes)+'</div>'+
+    h += '<div class="card"><div class="ct">Média por dia da semana — '+_mesRot(_somaMes(mes,-11))+' a '+_mesRot(mes)+'</div>'+
       '<div style="font-size:11px;color:#6b6280;margin-bottom:8px">Faturamento médio de cada dia da semana. Dias sem venda lançada contam como zero.</div>'+
       ordemSem.map(function(w){ var x=sem[w], f=x.dias?x.fat/x.dias:0, j=x.dias?x.jog/x.dias:0;
         return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px"><span style="width:62px">'+SEM[w]+'</span>'+

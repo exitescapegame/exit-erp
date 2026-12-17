@@ -134,6 +134,10 @@ html.embed .hdr{margin-bottom:14px}
 .jog{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:2px 0 6px}.jog button{width:32px;height:32px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font-size:18px;font-weight:700;line-height:1;cursor:pointer;color:inherit}.jog button:disabled{opacity:.35;cursor:default}.jog b{min-width:26px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}.jog .falta{color:#b45309;font-weight:500}.jpick{display:flex;gap:8px;align-items:center;margin:0 0 8px}.jpick input{width:72px;height:40px;text-align:center;font-size:20px;font-weight:800;border:2px solid #f59e0b;border-radius:10px;background:#fff}.jpick button{height:40px;padding:0 16px;border-radius:10px;border:2px solid #f59e0b;background:#f59e0b;color:#fff;font-size:15px;font-weight:800;cursor:pointer}.jpick button:disabled{opacity:.5}.jog.alerta{background:#fff4e5;border:2px solid #f59e0b;border-radius:12px;padding:6px 10px;animation:pulsaJog 1.4s ease-in-out infinite}.jog.alerta .falta{color:#b45309;font-weight:800;text-transform:uppercase;letter-spacing:.03em}@keyframes pulsaJog{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.45)}50%{box-shadow:0 0 0 6px rgba(245,158,11,0)}}.rec-ov{position:fixed;inset:0;z-index:998;background:rgba(20,14,40,.55);display:flex;align-items:center;justify-content:center;padding:20px}.rec-cx{background:#fff;border:2px solid #c3a75d;border-radius:20px;padding:30px 34px;text-align:center;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.rec-cx .tr{font-size:56px;line-height:1}.rec-cx h2{margin:10px 0 6px;font-size:24px;color:#5b2a86;letter-spacing:.04em}.rec-cx p{margin:4px 0;font-size:16px;color:#333}.rec-cx .tm{font-size:30px;font-weight:800;color:#a8862f;margin:10px 0 16px}.tag-rec{background:#fff6dc;border:1px solid #c3a75d;color:#8a6d1f;border-radius:8px;padding:2px 8px;font-size:11.5px;letter-spacing:.04em}
 .rc-un{font-size:12px;color:var(--mute);margin:-4px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc-un.ev{color:#7a3fb0;font-weight:600}
+/* [v127] cor por unidade: faixa com o nome, fundo suave e cartões marcados, para não confundir uma unidade com outra */
+#unFaixa{display:none;border-radius:var(--r);padding:12px 18px;margin:-8px 0 18px;font-size:18px;font-weight:700;letter-spacing:.04em;align-items:center;justify-content:space-between;gap:12px}
+#unFaixa small{font-weight:500;font-size:12px;letter-spacing:0}
+.rc-un.cor{display:inline-block;padding:2px 10px;border-radius:20px;font-weight:600}
 .chk{font-size:12px;font-weight:600;margin:-2px 0 6px;cursor:pointer;display:inline-block}.chk.ok{color:#15803d}.chk.warn{color:#b45309}.chk.err{color:#b91c1c}
 .chkbox{margin:12px 14px 0;border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;font-size:13px;line-height:1.45}.chkbox.ok{border-color:#86efac;background:#f0fdf4}.chkbox.warn{border-color:#fcd34d;background:#fffbeb}.chkbox.err{border-color:#fca5a5;background:#fef2f2}
 .chkbox ul{margin:6px 0 0;padding-left:0;list-style:none}.chkbox li{display:flex;gap:8px;align-items:flex-start;margin:5px 0}.chkbox li a{margin-left:auto;white-space:nowrap;font-weight:600;cursor:pointer}
@@ -360,6 +364,7 @@ html.embed .hdr{margin-bottom:14px}
       <span class="clock tnum" id="clock"></span>
       <div class="org"><div class="av" id="av">EX</div><div style="min-width:0"><div class="u" id="who"></div><select id="filtroUnidade" aria-label="Unidade"></select></div></div>
     </header>
+    <div id="unFaixa"></div>
     <div id="view"></div>
   </div>
 </div>
@@ -975,12 +980,36 @@ function renderAll(){
   // ação aberta para edição: atualização automática não redesenha o editor (não desfaz o que o operador escolheu)
   var fa=editAcao&&document.querySelector('[data-formacao]');if(fa&&fa.dataset.formacao===editAcao){}else renderModal();
 }
+// [v127] cor de cada unidade (Salvador Norte dourado, Aracaju roxo, Barra verde; outras: uma das quatro, sempre a mesma)
+var PAL_UN={roxo:{f:'#4B2C82',s:'#ece6f6',t:'#ffffff',x:'#3c2068'},dourado:{f:'#C4A55E',s:'#f8f0da',t:'#2e1065',x:'#6b520f'},verde:{f:'#2E7D5B',s:'#e2f3ea',t:'#ffffff',x:'#1d5a40'},petroleo:{f:'#1F6F8B',s:'#e2f0f5',t:'#ffffff',x:'#14495c'},laranja:{f:'#C2691F',s:'#fbeede',t:'#ffffff',x:'#7a420f'},oliva:{f:'#7A8B2E',s:'#f0f3dc',t:'#ffffff',x:'#4d5a18'}};
+// Salvador Norte = dourado e Aracaju = roxo (fixos); as demais unidades recebem, na ordem, a primeira cor ainda não usada, para nenhuma repetir
+function corUnidade(id){
+  var u=unById(id);if(!u||ehEvento(u))return null;
+  function nm(x){return String(x.nome||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+  var n=nm(u);
+  if(n.indexOf('salvador norte')>=0||n==='salvador')return PAL_UN.dourado;
+  if(n.indexOf('aracaju')>=0)return PAL_UN.roxo;
+  var livres=['verde','petroleo','laranja','oliva'];
+  var outras=UNIDADES.filter(function(x){var m=nm(x);return !ehEvento(x)&&m.indexOf('salvador norte')<0&&m!=='salvador'&&m.indexOf('aracaju')<0}).sort(function(a,b){return String(a.id)<String(b.id)?-1:1});
+  var k=outras.map(function(x){return x.id}).indexOf(u.id);
+  return PAL_UN[livres[(k<0?0:k)%livres.length]];
+}
+function pintarUnidade(){
+  var f=$('unFaixa');if(!f)return;
+  var c=filtroUnidade!=='todas'?corUnidade(filtroUnidade):null;
+  document.documentElement.style.setProperty('--bg',c?c.s:'#f3f4f8');
+  if(!c){f.style.display='none';return}
+  var u=unById(filtroUnidade);
+  f.style.display='flex';f.style.background=c.f;f.style.color=c.t;
+  f.innerHTML='<span>'+esc(String(u.nome).toUpperCase())+'</span><small>Mostrando só esta unidade</small>';
+}
 function renderUnidadeFiltro(){
   var sel=$('filtroUnidade');
   sel.innerHTML=opcoesLocais(filtroUnidade,true,view==='salas'?'unidade':view==='eventos'?'evento':null);
   sel.value=filtroUnidade;
+  pintarUnidade();
 }
-$('filtroUnidade').onchange=function(){filtroUnidade=this.value;renderView()};
+$('filtroUnidade').onchange=function(){filtroUnidade=this.value;pintarUnidade();renderView()};
 function irPara(v){if((v==='salas'||v==='eventos')&&v!==view){filtroUnidade='todas';chip='todas'}view=v;AN.chave='';pendingDelete=null;if(v==='usuarios'){sb.from('profiles').select('id,nome,papel').then(function(r){USUARIOS=r.data||[];renderAll()})}renderAll();window.scrollTo(0,0)}
 // em "todas", salas de eventos já encerrados ficam escondidas (aparecem escolhendo o evento no filtro)
 function salasFiltradas(modo){return SALAS.filter(function(s){var u=unById(s.unidade_id),ev=ehEvento(u);
@@ -1041,7 +1070,8 @@ function logLinhas(ses,n){
 function cardHtml(s){
   var ses=sesDe(s.id),fim=fimDe(s.id),cs=ses,st=ses?ses.status:'aguardando',op=can('operar');
   var r=remSes(cs,s),ajuda=temAjuda(s.id),tb=cardTab[s.id]||'disp';
-  var h='<div class="rc'+(ajuda?' help':'')+'" id="card_'+s.id+'">';
+  var cUn=corUnidade(s.unidade_id);
+  var h='<div class="rc'+(ajuda?' help':'')+'" id="card_'+s.id+'"'+(cUn?' style="border-top:6px solid '+cUn.f+'"':'')+'>';
   h+='<div class="rc-top"><select data-lang="'+s.id+'"'+(op?'':' disabled')+' title="Idioma das dicas">'+Object.keys(LN).map(function(k){return '<option value="'+k+'"'+(((ses&&ses.idioma)||IDIOMA_PRE[s.id]||'pt')===k?' selected':'')+'>'+BAND[k]+' '+LN[k]+'</option>'}).join('')+'</select></div>';
   if(ajuda)h+='<div class="banner ajuda">Ajuda solicitada'+(op?' <button class="btn sm" data-atender="'+s.id+'">Atendido</button>':'')+'</div>';
   if(fim&&fim.resultado!=='cancelada')h+='<div class="banner '+(fim.resultado==='escapou'?'escapou':'esgotado')+'"><span>Último jogo: '+textoResultado(fim)+(fim.avaliacao?' · '+estrelasTxt(fim.avaliacao):'')+'</span>'+(fim.resultado==='escapou'&&fim.recorde?'<span class="tag-rec">🏆 '+(fim.recorde==='sala'?'Recorde da sala':'Recorde do mês')+'</span>':'')+'<a data-log="'+fim.id+'" style="font-size:12px;letter-spacing:0;text-transform:none">registro</a><button class="x" data-dispensa="'+fim.id+'" title="Limpar">×</button></div>';
@@ -1055,7 +1085,7 @@ function cardHtml(s){
   var trv=travadoInfo(s,ses);if(trv)h+='<div class="banner trav">⏳ '+trv.min+' min sem resolver enigma'+(trv.en?' · provável: <b>'+esc(trv.en.nome)+'</b>':'')+'</div>';
   var ck=checarSala(s),nk=nivelCheck(ck);
   h+='<div><span class="chk '+nk+'"'+(can2editar()?' data-editar="'+s.id+'" data-etab="'+(ck[0]?ck[0].a:'enigmas')+'" title="Ver checagem da sala"':'')+'>'+(nk==='ok'?'✔ Sala pronta':(nk==='err'?'⛔ ':'⚠ ')+ck.length+(ck.length===1?' pendência':' pendências'))+'</span></div>';
-  if(un)h+='<div class="rc-un'+(ehEvento(un)?' ev':'')+'">'+(ehEvento(un)?'🎪 Evento · ':'📍 ')+esc(un.nome)+(ehEvento(un)&&un.local?' · '+esc(un.local):'')+(ehEvento(un)&&periodoEv(un)?' · '+periodoEv(un):'')+(ehEvento(un)&&!unAtiva(un)?' · encerrado':'')+'</div>';
+  if(un)h+='<div class="rc-un'+(ehEvento(un)?' ev':(cUn?' cor':''))+'"'+(cUn?' style="background:'+cUn.s+';color:'+cUn.x+'"':'')+'>'+(ehEvento(un)?'🎪 Evento · ':'📍 ')+esc(un.nome)+(ehEvento(un)&&un.local?' · '+esc(un.local):'')+(ehEvento(un)&&periodoEv(un)?' · '+periodoEv(un):'')+(ehEvento(un)&&!unAtiva(un)?' · encerrado':'')+'</div>';
   h+='<div class="rc-h"><span class="rc-name" data-editar="'+s.id+'" title="Editar sala">'+esc(s.nome)+'</span><span class="rc-tm'+(cs?' on':'')+'" data-tm="'+s.id+'">'+fh(r)+'</span>';
   if(op){
     if(st==='em_jogo')h+='<button class="cbtn pause" data-pausar="'+s.id+'" title="Pausar">'+IC.pause+'</button><button class="cbtn stop sm" data-parar="'+s.id+'" title="Encerrar">'+IC.stop+'</button>';

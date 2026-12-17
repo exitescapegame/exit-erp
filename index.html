@@ -5567,6 +5567,7 @@ function rPDV(){
       ${seletorUnidade}
       <button class="btn bg bsm" onclick="toggleCalc()">🧮 Calc</button>
       <button class="btn bg bsm" onclick="abrirPonto()">⏰ Ponto</button>
+      ${tP('fazer_vendas')||isAdm()?`<button class="btn bp bsm" onclick="vrAbrir()">⚡ Venda rápida</button>`:''}
       ${tP('fazer_vendas')||isAdm()?`<button class="btn bp bsm" onclick="abrirVendaAvulsa()">💰 Venda Avulsa</button>`:''}
       ${tP('fazer_vendas')||isAdm()||tP('cadastrar_clientes')?`<button class="btn bg bsm" onclick="clienteRapido()">👤+ Cliente Rápido</button>`:''}
       ${podeToken?`<button class="btn bg bsm" onclick="gerarToken()">🔑 Totem</button>`:''}
@@ -29626,4 +29627,192 @@ function runFinancialTests() {
 })();
 
 </script>
+<script>
+/* [v136] 17/12/2026: VENDA RÁPIDA em 3 toques (horário → pessoas → pagamento). Bloco novo e separado:
+   usa o mesmo caminho de gravação do PDV (abrirVenda/abrirVendaAvulsa + confirmarVenda), então caixa, recibo,
+   ocupação e auditoria continuam iguais. O botão "Recebi, confirmar venda" substitui a pergunta de confirmação:
+   quem toca é a pessoa do balcão. Se este bloco falhar, o PDV antigo continua funcionando. */
+(function(){
+  'use strict';
+  var vr=null;
+  function E(i){return document.getElementById(i);}
+  function brl(n){return (typeof fM==='function')?fM(n):('R$ '+Number(n).toFixed(2).replace('.',','));}
+  function esc(s){return (typeof san==='function')?san(s):String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  var METODOS=[['dinheiro','💵','Dinheiro'],['pix','📲','Pix'],['cartao_debito','💳','Débito'],['cartao_credito','💳','Crédito']];
+  var MOTIVOS=['Aniversariante','PCD','Divulgação','Brinde','Voucher já pago','Outro'];
+  var NOME_MET={dinheiro:'Dinheiro',pix:'Pix',cartao_debito:'Débito',cartao_credito:'Crédito'};
+
+  // Regra do aniversariante (Tiago, 17/12/2026): 6 ou mais pessoas = 1 não paga; 5 pessoas = R$ 15 de desconto; até 4 = R$ 10.
+  function descAniv(n,preco){n=parseInt(n)||0;preco=+preco||0;var d=n>=6?preco:(n===5?15:10);return +Math.min(preco,d).toFixed(2);}
+  function totalVenda(n,preco,desc){return +Math.max(0,(parseInt(n)||0)*(+preco||0)-(+desc||0)).toFixed(2);}
+  // Pagamento: uma forma com o total, ou duas (1ª com valor digitado; o resto vai sozinho na 2ª).
+  function montarPagamentos(total,m1,v1,m2){
+    if(!m2) return [{metodo:m1,valor:+total}];
+    v1=+v1;if(!(v1>0&&v1<total))return null;
+    return [{metodo:m1,valor:+v1.toFixed(2)},{metodo:m2,valor:+(total-v1).toFixed(2)}];
+  }
+  window.__vr={descAniv:descAniv,totalVenda:totalVenda,montarPagamentos:montarPagamentos};
+
+  function mk(){
+    if(E('mVR'))return;
+    var d=document.createElement('div');d.className='mo';d.id='mVR';
+    d.innerHTML='<div class="md md-lg" style="max-width:640px"><div class="mh"><span class="mti" id="vrT">⚡ Venda rápida</span><button class="mc" onclick="vrFechar()" title="Fechar sem salvar — nenhuma venda será registrada">×</button></div><div class="mb" id="vrB"></div><div class="mf" id="vrF"></div></div>';
+    document.body.appendChild(d);
+    var st=document.createElement('style');
+    st.textContent='#mVenda.vr-oculto{visibility:hidden}.vr-chip{border:2px solid var(--border2,#ddd);background:#fff;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:700;cursor:pointer;min-width:84px}.vr-chip:hover{border-color:#c9a227}.vr-chip.sel{background:#5b21b6;color:#fff;border-color:#5b21b6}.vr-chip[disabled]{opacity:.35;text-decoration:line-through;cursor:not-allowed}.vr-n{width:64px;height:64px;font-size:22px;border-radius:12px;border:2px solid var(--border2,#ddd);background:#fff;font-weight:800;cursor:pointer}.vr-n.sel{background:#5b21b6;color:#fff;border-color:#5b21b6}.vr-met{flex:1;min-width:120px;padding:16px 10px;font-size:16px;font-weight:700;border-radius:12px;border:2px solid var(--border2,#ddd);background:#fff;cursor:pointer}.vr-met.sel{background:#5b21b6;color:#fff;border-color:#5b21b6}.vr-link{background:none;border:none;color:#5b21b6;text-decoration:underline;cursor:pointer;font-size:13px;padding:4px 0}';
+    document.head.appendChild(st);
+  }
+  function uni(){return (typeof pdvUID==='function')?pdvUID():null;}
+  function salaObj(){return DB.salas.find(function(s){return String(s.id)===String(vr.sala);});}
+  function preco(){var p=(typeof precoSala==='function')?precoSala(vr.sala,vr.data):null;return p;}
+  function ocupado(sId,h){
+    if(DB.vendas.some(function(v){return String(v.salaId)===String(sId)&&v.horario===h&&v.data===vr.data&&v.status!=='cancelado';}))return true;
+    try{if(typeof getOcComLock==='function'&&getOcComLock(sId,h,vr.data)!=='vago')return true;}catch(e){}
+    return false;
+  }
+  function passou(h){try{return _dataHoraPassou(vr.data,h);}catch(e){return false;}}
+
+  window.vrAbrir=function(){
+    try{
+      if(!vS())return;
+      if(!getCx(pdvUID()).aberto){toast('Abra o caixa antes de vender.','warn');return;}
+      if(!tP('fazer_vendas')&&!isAdm()){toast('Sem permissão para vender.','warn');return;}
+      mk();
+      vr={etapa:1,data:hoje(),sala:null,hora:null,n:2,desc:0,motivo:'',metodo:'dinheiro',dividir:false,v1:'',metodo2:'pix',cli:'',salvando:false};
+      OM('mVR');desenhar();
+    }catch(e){toast('Não foi possível abrir a venda rápida. Use a Venda Avulsa.','error');console.error(e);}
+  };
+  window.vrFechar=function(){CM('mVR');vr=null;};
+
+  function topo(){
+    var t=['Horário','Pessoas','Pagamento'];
+    return '<div style="display:flex;gap:6px;margin-bottom:12px">'+t.map(function(x,i){var a=(i+1)===vr.etapa;return '<div style="flex:1;text-align:center;padding:6px;border-radius:8px;font-size:12px;font-weight:700;'+(a?'background:#5b21b6;color:#fff':'background:#f3e8ff;color:#5b21b6')+'">'+(i+1)+'. '+x+'</div>';}).join('')+'</div>';
+  }
+
+  function desenhar(){
+    if(!vr)return;
+    var B=E('vrB'),F=E('vrF');if(!B||!F)return;
+    var h=topo();
+    if(vr.etapa===1){
+      var salas=DB.salas.filter(function(s){return String(s.unidadeId)===String(uni())&&!s.manutencao;});
+      var hs=horariosU(uni(),vr.data);
+      h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><b>Dia:</b> '+(vr.data===hoje()?'Hoje':esc(vr.data.split('-').reverse().join('/')))+' <button class="vr-link" onclick="vrOutroDia()">Outro dia</button><input type="date" id="vrData" value="'+esc(vr.data)+'" style="display:none" onchange="vrSetDia(this.value)"></div>';
+      if(vr.data!==hoje()||salas.some(function(){return false;})){h+='<div style="font-size:12px;color:#b45309;margin-bottom:8px">Dia diferente de hoje: horário já passado só vende com o 🔥 Fluxo Intenso ligado (ou toque em "Sem horário").</div>';}
+      salas.forEach(function(s){
+        h+='<div style="margin-bottom:12px"><div style="font-weight:800;margin-bottom:6px">'+esc((s.emoji||'')+' '+s.nome)+'</div><div style="display:flex;flex-wrap:wrap;gap:8px">';
+        hs.forEach(function(x){
+          var oc=ocupado(s.id,x),ps=passou(x)&&!window._fluxoIntenso;
+          var dis=oc||ps;
+          h+='<button class="vr-chip'+((String(vr.sala)===String(s.id)&&vr.hora===x)?' sel':'')+'" '+(dis?'disabled title="'+(oc?'Horário ocupado':'Horário já passou — ligue o Fluxo Intenso')+'"':'onclick="vrHora(\''+esc(String(s.id))+'\',\''+esc(x)+'\')"')+'>'+esc(x)+'</button>';
+        });
+        if(vr.data!==hoje()) h+='<button class="vr-chip'+((String(vr.sala)===String(s.id)&&vr.hora==='')?' sel':'')+'" onclick="vrHora(\''+esc(String(s.id))+'\',\'\')">Sem horário</button>';
+        h+='</div></div>';
+      });
+      B.innerHTML=h;F.innerHTML='<button class="btn bg" onclick="vrFechar()">✕ Fechar</button>';
+    }
+    else if(vr.etapa===2){
+      var s=salaObj(),p=preco();
+      var mn=parseInt(s&&s.minJog)||1,mx=parseInt(s&&s.maxJog)||12;
+      var bt='';for(var i=mn;i<=mx;i++)bt+='<button class="vr-n'+(vr.n===i?' sel':'')+'" onclick="vrN('+i+')">'+i+'</button>';
+      h+='<div style="font-weight:800;margin-bottom:4px">'+esc((s&&s.nome)||'')+' · '+esc(vr.hora||'sem horário')+'</div><div style="margin-bottom:8px">Quantas pessoas?</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">'+bt+'</div>';
+      h+='<div style="font-size:15px;margin-bottom:6px">'+brl(p)+' por pessoa</div>';
+      h+='<div style="font-size:26px;font-weight:800;color:#5b21b6;margin-bottom:10px">Total '+brl(totalVenda(vr.n,p,vr.desc))+'</div>';
+      h+='<button class="vr-link" onclick="vrDescMostrar()">Dar desconto</button><div id="vrDesc" style="display:'+(vr.desc>0||vr.descAberto?'block':'none')+';border:1px dashed #c9a227;border-radius:10px;padding:10px;margin-top:6px"><div style="font-weight:700;margin-bottom:6px">Motivo do desconto (obrigatório)</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">'+MOTIVOS.map(function(m){return '<button class="vr-chip'+(vr.motivo===m?' sel':'')+'" style="padding:8px 12px;font-size:14px;min-width:0" onclick="vrMotivo(\''+m+'\')">'+m+'</button>';}).join('')+'</div><div style="display:flex;gap:8px;align-items:flex-end"><div class="fg" style="margin:0;flex:1"><label>Valor do desconto (R$)</label><input type="number" id="vrDescV" min="0" step="0.01" value="'+(vr.desc||'')+'" oninput="vrDescV(this.value)"></div></div><div style="font-size:11px;color:var(--text2);margin-top:4px">Aniversariante: 6 ou mais pessoas, 1 não paga; 5 pessoas, R$ 15,00; até 4, R$ 10,00 (você pode ajustar o valor). Pede a senha do atendente.</div></div>';
+      B.innerHTML=h;
+      F.innerHTML='<button class="btn bg" onclick="vrVoltar()">← Voltar</button><button class="btn bp" onclick="vrAvancar()">Continuar →</button>';
+    }
+    else {
+      var s2=salaObj(),p2=preco(),tot=totalVenda(vr.n,p2,vr.desc);
+      h+='<div style="font-weight:800;margin-bottom:2px">'+esc((s2&&s2.nome)||'')+' · '+esc(vr.hora||'sem horário')+' · '+vr.n+' pessoas</div>';
+      if(vr.desc>0)h+='<div style="font-size:12px;color:#7c3aed;margin-bottom:2px">Desconto '+brl(vr.desc)+' — '+esc(vr.motivo)+'</div>';
+      h+='<div style="font-size:28px;font-weight:800;color:#5b21b6;margin:4px 0 10px">Total '+brl(tot)+'</div><div style="margin-bottom:6px">Como pagou?</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'+METODOS.map(function(m){return '<button class="vr-met'+(vr.metodo===m[0]?' sel':'')+'" onclick="vrMet(\''+m[0]+'\')">'+m[1]+' '+m[2]+'</button>';}).join('')+'</div>';
+      h+='<button class="vr-link" onclick="vrDividir()">'+(vr.dividir?'Pagou de uma forma só':'Dividir em duas formas')+'</button>';
+      if(vr.dividir){
+        h+='<div style="border:1px dashed #c9a227;border-radius:10px;padding:10px;margin:6px 0"><div class="fg" style="margin:0 0 8px"><label>Quanto foi no '+esc(NOME_MET[vr.metodo])+'? (R$)</label><input type="number" id="vrV1" min="0" step="0.01" value="'+esc(vr.v1)+'" oninput="vrV1(this.value)"></div><div style="margin-bottom:6px">O resto vai em:</div><div style="display:flex;flex-wrap:wrap;gap:8px">'+METODOS.filter(function(m){return m[0]!==vr.metodo;}).map(function(m){return '<button class="vr-met'+(vr.metodo2===m[0]?' sel':'')+'" style="padding:10px" onclick="vrMet2(\''+m[0]+'\')">'+m[1]+' '+m[2]+'</button>';}).join('')+'</div><div id="vrResto" style="margin-top:6px;font-weight:700"></div></div>';
+      }
+      h+='<details style="margin-top:8px"><summary style="cursor:pointer;color:#5b21b6;font-size:13px">Cliente (opcional)</summary><div class="fg" style="margin-top:6px"><select id="vrCli" onchange="vrCli(this.value)"><option value="">— Sem cliente —</option>'+DB.clientes.map(function(c){return '<option value="'+esc(String(c.id))+'"'+(String(vr.cli)===String(c.id)?' selected':'')+'>'+esc(c.nome)+' | '+esc(c.telefone)+'</option>';}).join('')+'</select></div></details>';
+      B.innerHTML=h;
+      F.innerHTML='<button class="btn bg" onclick="vrVoltar()">← Voltar</button><button class="btn bp" id="vrOk" style="font-size:17px;padding:14px 22px" onclick="vrConfirmar()">✅ Recebi, confirmar venda</button>';
+      atualizaResto();
+    }
+  }
+  function atualizaResto(){var r=E('vrResto');if(!r)return;var tot=totalVenda(vr.n,preco(),vr.desc),v1=parseFloat(vr.v1)||0;r.textContent=(v1>0&&v1<tot)?('Resto: '+brl(tot-v1)+' no '+NOME_MET[vr.metodo2]):'Digite um valor menor que o total.';}
+
+  window.vrOutroDia=function(){var i=E('vrData');if(i){i.style.display='inline-block';try{i.showPicker&&i.showPicker();}catch(e){}}};
+  window.vrSetDia=function(v){if(!v)return;vr.data=v;vr.sala=null;vr.hora=null;desenhar();};
+  window.vrHora=function(s,h){vr.sala=s;vr.hora=h;vr.n=parseInt((salaObj()||{}).minJog)||2;vr.desc=0;vr.motivo='';vr.etapa=2;desenhar();};
+  window.vrN=function(n){vr.n=n;if(vr.motivo==='Aniversariante')vr.desc=descAniv(n,preco());desenhar();};
+  window.vrDescMostrar=function(){vr.descAberto=true;var d=E('vrDesc');if(d)d.style.display='block';};
+  window.vrMotivo=function(m){vr.motivo=m;if(m==='Aniversariante')vr.desc=descAniv(vr.n,preco());desenhar();};
+  window.vrDescV=function(v){vr.desc=Math.max(0,parseFloat(v)||0);};
+  window.vrVoltar=function(){vr.etapa=Math.max(1,vr.etapa-1);desenhar();};
+  window.vrAvancar=function(){
+    var p=preco();
+    if(p===null){toast('⚠️ Esta sala não tem preço definido para este dia. Cadastre em Configurações → Salas.','warn');return;}
+    if(vr.desc>0){
+      if(!vr.motivo){toast('Escolha o motivo do desconto.','warn');return;}
+      if(vr.desc>vr.n*p){toast('Desconto maior que o total.','warn');return;}
+      if(!vr._autorizado||vr._autorizado!==vr.desc+'|'+vr.motivo+'|'+vr.n){
+        var pin=prompt('🔒 Senha do atendente para autorizar o desconto:');
+        if(!pin)return;
+        _v74_verificarSenhaGerente(pin,function(ok){
+          if(!ok){toast('❌ Senha incorreta. Desconto não aplicado.','error');return;}
+          vr._autorizado=vr.desc+'|'+vr.motivo+'|'+vr.n;vr.etapa=3;desenhar();
+        });
+        return;
+      }
+    }
+    vr.etapa=3;desenhar();
+  };
+  window.vrMet=function(m){vr.metodo=m;if(vr.metodo2===m)vr.metodo2=METODOS.filter(function(x){return x[0]!==m;})[0][0];desenhar();};
+  window.vrMet2=function(m){vr.metodo2=m;desenhar();};
+  window.vrDividir=function(){vr.dividir=!vr.dividir;vr.v1='';desenhar();};
+  window.vrV1=function(v){vr.v1=v;atualizaResto();};
+  window.vrCli=function(v){vr.cli=v;};
+
+  window.vrConfirmar=async function(){
+    if(!vr||vr.salvando)return;
+    var p=preco(),tot=totalVenda(vr.n,p,vr.desc);
+    var pg=montarPagamentos(tot,vr.metodo,vr.dividir?vr.v1:0,vr.dividir?vr.metodo2:null);
+    if(!pg){toast('Divisão inválida: o 1º valor precisa ser maior que zero e menor que o total.','warn');return;}
+    if(tot<=0){toast('Total zerado. Use um desconto menor.','warn');return;}
+    vr.salvando=true;var ok=E('vrOk');if(ok)ok.disabled=true;
+    var antes=DB.vendas.length,md=E('mVenda');
+    try{
+      if(md)md.classList.add('vr-oculto');
+      var hojeOk=(vr.data===hoje()&&vr.sala&&vr.hora);
+      if(hojeOk){
+        window._filaConflito=false;
+        abrirVenda(vr.sala,vr.hora);
+        if(window._filaConflito){fecharModalVenda();toast('⛔ Este horário está na fila online. Use Reservas online.','error');return;}
+      } else {
+        abrirVendaAvulsa();
+        var a=E('mVSalaAv');if(a)a.value=vr.sala||'';
+        var b=E('mVHorAv');if(b){if(vr.hora&&!Array.prototype.some.call(b.options,function(o){return o.value===vr.hora;})){var oh=document.createElement('option');oh.value=vr.hora;oh.textContent=vr.hora;b.appendChild(oh);}b.value=vr.hora||'';}
+        var c=E('mVDataAv');if(c)c.value=vr.data;
+      }
+      if(!_vCtx||(!_vCtx.sId&&!_vCtx.avulsa)){toast('Não foi possível iniciar a venda.','error');return;}
+      _vCtx.preco=p;_vCtx.descontoManual=vr.desc>0?vr.desc:0;
+      el('mVJ').value=vr.n;el('mVV').value=tot.toFixed(2);el('mVC').value='PDV';
+      var cl=el('mVCl');if(cl)cl.value=vr.cli||'';
+      _pgtos=pg.map(function(x){return {metodo:x.metodo,valor:x.valor};});
+      if(typeof renderPgtos==='function')renderPgtos();
+      await confirmarVenda();
+      if(DB.vendas.length>antes){
+        var v=DB.vendas[DB.vendas.length-1];
+        if(vr.desc>0){v.descontoValor=vr.desc;v.descontoMotivo=vr.motivo;try{registrarAuditoria('VENDA_DESCONTO_MOTIVO','Desconto '+brl(vr.desc)+' · motivo: '+vr.motivo+' · '+vr.n+' pessoas',UA.id,{descRS:vr.desc,motivo:vr.motivo});}catch(e){}}
+        v.origemRapida=true;
+        try{if(typeof sDB==='function')sDB();}catch(e){}
+        window.vrFechar();
+      } else {
+        // confirmarVenda recusou (mostrou o motivo): fecha só a janela antiga e deixa esta aberta para corrigir
+        try{CM('mVenda');}catch(e){}
+      }
+    }catch(e){console.error(e);toast('Erro ao registrar a venda. Confira em Vendas antes de repetir.','error');}
+    finally{if(md)md.classList.remove('vr-oculto');if(vr){vr.salvando=false;var o=E('vrOk');if(o)o.disabled=false;}}
+  };
+  console.log('⚡ [v136] Venda rápida pronta');
+})();
+</script>
+
 </body></html>

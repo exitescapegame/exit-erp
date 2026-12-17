@@ -4166,6 +4166,21 @@ async function sDBSupabase() {
   }
 }
 
+/* [v135] 17/12/2026: a carga inicial buscava 'vendas' numa só chamada e o Supabase devolve no máximo 1000 linhas
+   (as mais antigas, order=id.asc). Resultado: a tela Vendas abria só com as vendas até julho e as novas
+   demoravam a aparecer. Este leitor busca em páginas de 1000 até acabar. Sem trava, para a carga inicial. */
+async function _supaTodasPaginasCarga(pathBase){
+  const TAM=1000; let todas=[], offset=0;
+  while(true){
+    const sep=pathBase.includes('?')?'&':'?';
+    const pagina=await supaFetch(`${pathBase}${sep}limit=${TAM}&offset=${offset}`);
+    if(!pagina) return todas.length?todas:pagina;
+    todas=todas.concat(pagina);
+    if(pagina.length<TAM) break;
+    offset+=TAM;
+  }
+  return todas;
+}
 // ── CARREGAR DO SUPABASE ──────────────────────────────────────
 async function lDBSupabase() {
   try {
@@ -4175,7 +4190,7 @@ async function lDBSupabase() {
       supaFetch('salas?select=dados,unidade_id&order=id.asc'), // [RLS-v59] inclui coluna unidade_id
       supaFetch('colaboradores?select=dados,unidade_id&order=id.asc'),
       supaFetch('clientes?select=dados&order=id.asc'),
-      supaFetch('vendas?select=dados,unidade_id&order=id.asc'),
+      _supaTodasPaginasCarga('vendas?select=dados,unidade_id&order=id.asc'), // [v135] todas as páginas, não só as 1000 primeiras
       supaFetch('ocupacao?select=chave,status'),
       supaFetch('caixa_unidades?select=unidade_id,dados'),
       supaFetch('recibos?select=dados&order=criado_em.asc')
@@ -5095,7 +5110,7 @@ const MENUS=[
   {id:'config',lbl:'Config.',ic:'⚙️',perm:'tudo'},
   {id:'eventos',lbl:'Eventos',ic:'📅',perm:'ver_relatorios'},
   {id:'reservas',lbl:'Reservas',ic:'🎟️',perm:'ver_pdv',lrqBadge:true},
-  {id:'gm',lbl:'Painel GM',ic:'🎮',perm:'ver_painel_gm',gmBadge:true},
+  {id:'gm',lbl:'Painel GM',ic:'🎮',perm:'ver_painel_gm',gmBadge:true,_oculto:true}, // [v133] escondido do menu a pedido do Tiago (o Painel de Salas substitui); para voltar: apagar _oculto:true
   {id:'_salasvivo',lbl:'Salas ao Vivo',ic:'🧩',perm:'ver_painel_gm',_acao:'abrirSalasAoVivo'}, // [v101] Painel de Salas (cronômetro, dicas, tablet, ESP32) — abre em nova aba
   {id:'comm',lbl:'Mensagens',ic:'💬',perm:'ver_pdv',comm:true},
   {section:'Inteligência'},
@@ -5111,6 +5126,7 @@ function rSb(){
   let h='';
   MENUS.forEach(m=>{
     if(m.section){h+=`<div class="sb-section">${m.section}</div>`;return;}
+    if(m._oculto)return;
     // Liberação Rápida: visível para quem tem ver_liberacao OU ver_pdv
     const permOk = m.id==='liberacao'
       ? (isAdm()||tP('ver_liberacao')||tP('ver_pdv'))
@@ -10368,6 +10384,7 @@ function rVendas(){
     <select title="Sala" style="width:120px" onchange="window._vendasFiltroSala=this.value;renderPage()">
       <option value="">🚪 Todas as salas</option>
       ${((_fu?DB.salas.filter(s=>String(s.unidadeId)===_fu):DB.salas)||[]).map(s=>`<option value="${s.id}" ${_fSala===String(s.id)?'selected':''}>${san(s.nome||'—')}</option>`).join('')}
+      ${(function(){const at=new Set((DB.salas||[]).map(x=>String(x.id)));return Object.keys(_SALAS_DESAT_NOMES).filter(id=>!at.has(id)).map(id=>`<option value="${id}" ${_fSala===id?'selected':''}>${san(_SALAS_DESAT_NOMES[id])} (desativada)</option>`).join('');})()}
     </select>
     ${(_fDe||_fAte||_fMin||_fMax||_fPgto||_fCliente||_fSala)?`<button class="btn bg bxs" onclick="window._vendasFiltroDe='';window._vendasFiltroAte='';window._vendasFiltroMin='';window._vendasFiltroMax='';window._vendasFiltroPgto='';window._vendasFiltroCliente='';window._vendasFiltroSala='';renderPage()">✕ Limpar</button>`:''}`;
   // [v128] atalhos de período e agrupamento por dia
@@ -10406,7 +10423,7 @@ function rVendas(){
       const tp=v.tipo==='tabuleiro'?'🎲 Tabuleiro':v.tipo==='senior'?'👴 Senior':'🚪 Escape';
       const termoIco=v.tipo==='tabuleiro'?(v.termoId?'<span title="Termo assinado" style="color:#16a34a;font-size:12px">📄✅</span>':'<span title="Sem termo" style="color:#d97706;font-size:12px">📄⚠️</span>'):'';
       const cupomInfo=v.cupom?`<span class="bdg b-pu" title="${san(v.cupom.tipo==='percentual'?v.cupom.valor+'%':'R$'+v.cupom.valor)}" style="cursor:help">🎟️ ${san(v.cupom.codigo)}</span>`:'<span style="color:var(--text3);font-size:11px">—</span>';
-      const celMetas=podeVerMetas?`<td>${san(s?.nome||v.desc||'—')}</td><td>${v.horario||'—'}</td><td>${v.qtdJogadores||'—'}</td>`:'';
+      const celMetas=podeVerMetas?`<td>${s?san(s.nome||v.desc||'—'):(v.desc?san(v.desc):(_SALAS_DESAT_NOMES[String(v.salaId)]?`<span style="color:var(--text3)">${san(_SALAS_DESAT_NOMES[String(v.salaId)])} (desativada)</span>`:'—'))}</td><td>${v.horario||'—'}</td><td>${v.qtdJogadores||'—'}</td>`:'';
       const celRH=podeVerRH?`<td style="font-size:11px">${san(op?.nome||v.vendidoPor||'—')}</td>`:'';
       return`${_cabDia(_i,v)}<tr><td>${fD(v.data)}</td><td style="font-size:11px">${san(u?.nome||'—')}</td><td>${tp} ${termoIco}</td>${celMetas}<td>${fM(v.valorTotal||v.valor)}</td>${celRH}<td>${cupomInfo}</td><td>${san(v.canal||'')}</td><td><span class="bdg ${v.status==='cancelado'?'b-no':'b-ok'}">${v.status}</span></td><td style="display:flex;gap:4px">${v.status!=='cancelado'?`<button class="btn bg bxs" title="Reimprimir recibo" onclick="imprimirRecibo(DB.vendas.find(x=>x.id==='${v.id}'))">🖨️</button>`:''}${v.status!=='cancelado'&&v.tipo==='escape'&&(isAdm()||tP('fazer_vendas'))?`<button class="btn bxs" style="background:#25D366;color:#fff" title="WhatsApp cliente" onclick="abrirWhatsApp('${v.id}')">📱</button>`:''} ${v.status!=='cancelado'&&(isAdm()||tP('cancelar_vendas'))?`<button class="btn bg bxs" onclick="abrirCancelComSenha('${v.id}')">Cancelar</button>`:''}</td></tr>`;
     }).join('')}

@@ -13686,9 +13686,12 @@ function gmPollingVendas(){
       && v.tipo!=='reserva_pagamento' && v.tipo!=='evento' && v.tipo!=='devolucao')
     .slice().sort((a,b)=>b.criadoEm?.localeCompare(a.criadoEm||'')||0);
   if(!vendasUnidade.length)return;
-  const ultima=vendasUnidade[0];
-  if(_gmUltimaVendaId===null){_gmUltimaVendaId=ultima.id;return;} // inicialização
-  if(ultima.id===_gmUltimaVendaId)return; // sem novidade
+  // [v124] avisa só venda que o ERP nunca tinha visto; cancelar a mais nova não reavisa a anterior
+  if(!window._gmVistas){window._gmVistas=new Set(vendasUnidade.map(v=>String(v.id)));_gmUltimaVendaId=vendasUnidade[0].id;return;} // inicialização
+  const novas=vendasUnidade.filter(v=>!window._gmVistas.has(String(v.id)));
+  vendasUnidade.forEach(v=>window._gmVistas.add(String(v.id)));
+  if(!novas.length)return; // sem novidade
+  const ultima=novas[0];
   // Nova venda detectada — notifica o GM
   _gmUltimaVendaId=ultima.id;
   const sala=DB.salas.find(s=>s.id==ultima.salaId);

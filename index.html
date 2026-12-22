@@ -27830,15 +27830,17 @@ function runFinancialTests() {
       var h=porMes[m].ms/3600000, d=Object.keys(porMes[m].dias).length;
       vh += +(h*(c.valorHora||0)).toFixed(2); vb += +(d*porDia).toFixed(2); hrs+=h; dias+=d;
     });
-    var pago=0, aguard=0;
+    var pago=0, aguard=0, anterior=0;
     (DB.recibos||[]).forEach(function(r){
+      // [v137] 22/12/2026: atrasados de antes do Controle de Acesso (recibos, categoria colaborador_saldo_anterior) somam no devido
+      if (r.categoria==='colaborador_saldo_anterior' && String(r.refId)===String(c.id)) { anterior += (+r.valor||0); return; }
       if (r.categoria!=='colaborador' || String(r.refId)!==String(c.id)) return;
       if (String(r.solicitadoEm||r.dataHora||r.data||'').slice(0,7)<INICIO) return;
       if (r.statusAprovacao==='aguardando_aprovacao') aguard += (+r.valor||0);
       else if (r.statusAprovacao==='aprovado' || (r.assinado===true && !r.statusAprovacao)) pago += (+r.valor||0);
     });
-    var devido = +(vh+vb).toFixed(2);
-    return { valorHoras:+vh.toFixed(2), valorBeneficios:+vb.toFixed(2), hrs:hrs, dias:dias, porDia:porDia, meses:Object.keys(porMes).length,
+    var devido = +(vh+vb+anterior).toFixed(2);
+    return { anterior:+anterior.toFixed(2), valorHoras:+vh.toFixed(2), valorBeneficios:+vb.toFixed(2), hrs:hrs, dias:dias, porDia:porDia, meses:Object.keys(porMes).length,
              devido:devido, pago:+pago.toFixed(2), aguard:+aguard.toFixed(2), saldo:+(devido-pago-aguard).toFixed(2) };
   }
 
@@ -27922,6 +27924,7 @@ function runFinancialTests() {
     h += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px">'+
       _linha('Horas trabalhadas desde 11/2026 ('+sd.hrs.toFixed(1)+'h)', fM(sd.valorHoras))+
       _linha('Benefícios VT + VA ('+sd.dias+' dia(s) × '+fM(sd.porDia)+')', fM(sd.valorBeneficios))+
+      (sd.anterior>0 ? _linha('Atrasados até 22/11/2026', fM(sd.anterior)) : '')+
       _linha('Total devido', fM(sd.devido))+
       _linha('Já pago (confirmado)', '− '+fM(sd.pago))+
       _linha('Aguardando confirmação', '− '+fM(sd.aguard))+
@@ -28153,7 +28156,7 @@ function runFinancialTests() {
     if (!linhas.length) return h+'<div class="empty"><div>Nenhum valor devido até agora.</div></div></div>';
     h += '<div class="tw"><table><thead><tr><th>Colaborador</th><th>Total devido (horas + VT/VA)</th><th>Já pago</th><th>Aguardando confirmação</th><th>Saldo</th><th>Ação</th></tr></thead><tbody>'+
       linhas.map(function(x){ var s=x.s;
-        return '<tr><td>'+_e(x.c.nome)+'</td><td>'+fM(s.devido)+'</td><td>'+fM(s.pago)+'</td><td>'+(s.aguard>0?'<span style="color:#b8962e;font-weight:700">'+fM(s.aguard)+'</span>':fM(0))+'</td>'+
+        return '<tr><td>'+_e(x.c.nome)+'</td><td>'+fM(s.devido)+(s.anterior>0?'<div style="font-size:10px;color:var(--text3)">inclui '+fM(s.anterior)+' de atrasados até 22/11/2026</div>':'')+'</td><td>'+fM(s.pago)+'</td><td>'+(s.aguard>0?'<span style="color:#b8962e;font-weight:700">'+fM(s.aguard)+'</span>':fM(0))+'</td>'+
           '<td style="font-weight:800;color:'+(s.saldo>0?'var(--success)':(s.saldo<0?'var(--danger)':'var(--text2)'))+'">'+(s.saldo<0?'− '+fM(-s.saldo)+' (pago a mais)':fM(s.saldo))+'</td>'+
           '<td>'+(pode && s.saldo>0 ? '<button class="btn bs bxs" onclick="_pg107Abrir(\''+_e(x.c.id)+'\')">💵 Pagar</button>' : '—')+'</td></tr>';
       }).join('')+'</tbody></table></div></div>';

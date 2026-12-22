@@ -3328,6 +3328,68 @@ async function _verificarSenhaMaster(pin){
   return false;
 }
 
+// [v140] 22/12/2026: TROCA DA SENHA DE ACESSO (login do Supabase) — confere a senha atual, grava a nova
+// e desconecta os outros aparelhos que usam este mesmo login. A senha não é guardada nem registrada.
+function _abrirTrocarSenhaAcesso(){
+  if(!(typeof isAdm==='function' && isAdm())){ toast('Apenas o administrador pode trocar a senha de acesso.','error'); return; }
+  const email=window._unidadeSession?.user?.email||'';
+  if(!email){ toast('Saia do sistema, entre de novo e tente outra vez.','error'); return; }
+  let m=el('mTrocarSenhaAcesso'); if(m) m.remove();
+  m=document.createElement('div'); m.className='mo open'; m.id='mTrocarSenhaAcesso';
+  document.body.appendChild(m);
+  m.innerHTML=`<div class="md" style="max-width:440px">
+    <div class="mh"><span class="mti">🔐 Trocar minha senha de acesso</span><button class="mc" onclick="CM('mTrocarSenhaAcesso')">×</button></div>
+    <div class="mb">
+      <div style="font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:12px">Esta é a senha usada para entrar no sistema com o e-mail <strong id="tsaEmail"></strong>. Ao trocar, os outros aparelhos que usam este e-mail precisarão entrar de novo.</div>
+      <div class="fg"><label>Senha atual</label><input type="password" id="tsaAtual" autocomplete="current-password" placeholder="A senha que você usa para entrar"></div>
+      <div class="fg"><label>Nova senha</label><input type="password" id="tsaNova" autocomplete="new-password" placeholder="Mínimo 12 caracteres, com maiúscula, minúscula, número e símbolo"></div>
+      <div class="fg"><label>Confirme a nova senha</label><input type="password" id="tsaConf" autocomplete="new-password" placeholder="Repita a nova senha"></div>
+      <div id="tsaErr" style="display:none;color:var(--danger);font-size:12px;margin-top:6px"></div>
+    </div>
+    <div class="mf">
+      <button class="btn bg" onclick="CM('mTrocarSenhaAcesso')">Cancelar</button>
+      <button class="btn bp" id="tsaBtn" onclick="_confirmarTrocarSenhaAcesso()">Trocar senha</button>
+    </div>
+  </div>`;
+  el('tsaEmail').textContent=email;
+  setTimeout(()=>el('tsaAtual')?.focus(),150);
+}
+async function _confirmarTrocarSenhaAcesso(){
+  const atual=el('tsaAtual')?.value||'', nova=el('tsaNova')?.value||'', conf=el('tsaConf')?.value||'';
+  const err=el('tsaErr'), btn=el('tsaBtn');
+  const showErr=(t)=>{ if(err){err.textContent=t;err.style.display='block';} };
+  if(btn?.disabled) return;
+  if(!atual){ showErr('⛔ Digite a senha atual.'); return; }
+  if(nova.length<12){ showErr('⛔ A nova senha deve ter no mínimo 12 caracteres.'); return; }
+  if(!/[A-Z]/.test(nova)||!/[a-z]/.test(nova)||!/[0-9]/.test(nova)||!/[^A-Za-z0-9\s]/.test(nova)){ showErr('⛔ Use ao menos uma maiúscula, uma minúscula, um número e um símbolo.'); return; }
+  if(/\s/.test(nova)){ showErr('⛔ A senha não pode conter espaços.'); return; }
+  if(nova===atual){ showErr('⛔ A nova senha deve ser diferente da atual.'); return; }
+  if(nova!==conf){ showErr('⛔ A confirmação não confere com a nova senha.'); return; }
+  if(err) err.style.display='none';
+  if(btn){ btn.disabled=true; btn.textContent='Trocando...'; }
+  const hdr=(tk)=>({ 'apikey':SUPA_KEY, 'Authorization':'Bearer '+(tk||SUPA_KEY), 'Content-Type':'application/json' });
+  try{
+    const email=window._unidadeSession?.user?.email||'';
+    // 1. Confere a senha atual com um login novo
+    const r1=await fetch(SUPA_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:hdr(),body:JSON.stringify({email,password:atual})});
+    const d1=await r1.json().catch(()=>({}));
+    if(!r1.ok||!d1.access_token){ showErr(r1.status===429?'⛔ Muitas tentativas. Espere alguns minutos.':(r1.status>=500?'⛔ Servidor indisponível. Tente de novo.':'⛔ A senha atual está incorreta.')); return; }
+    // 2. Grava a nova senha
+    const r2=await fetch(SUPA_URL+'/auth/v1/user',{method:'PUT',headers:hdr(d1.access_token),body:JSON.stringify({password:nova})});
+    if(!r2.ok){ const d2=await r2.json().catch(()=>({})); showErr('⛔ A senha NÃO foi trocada: '+(d2.msg||d2.message||('erro '+r2.status))); return; }
+    // 3. Mantém este aparelho conectado e encerra os outros
+    const s=window._unidadeSession||{};
+    s.access_token=d1.access_token; s.refresh_token=d1.refresh_token; s.expires_at=Date.now()+((d1.expires_in||3600)*1000);
+    window._unidadeSession=s;
+    try{ localStorage.setItem(_SK_UNIDADE_SESSION, JSON.stringify(s)); }catch(e){}
+    let outros=false;
+    try{ outros=(await fetch(SUPA_URL+'/auth/v1/logout?scope=others',{method:'POST',headers:hdr(d1.access_token)})).ok; }catch(e){}
+    if(typeof registrarAuditoria==='function') registrarAuditoria('SENHA_ACESSO_TROCADA','Senha de acesso do login alterada pelo ADM',UA?.id);
+    el('mTrocarSenhaAcesso')?.remove();
+    toast(outros?'✅ Senha de acesso trocada. Os outros aparelhos vão precisar entrar de novo.':'✅ Senha de acesso trocada. Não consegui desconectar os outros aparelhos.','success');
+  }catch(e){ showErr('⛔ Sem conexão. Antes de repetir, confira se a nova senha já funciona.'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Trocar senha'; } }
+}
 // [v74.81] TROCA DE SENHA MASTER — exige senha atual + nova senha forte (PBKDF2)
 function _abrirTrocarSenhaMaster(){
   if(!(typeof isAdm==='function' && isAdm())){ toast('Apenas o administrador pode trocar a senha master.','error'); return; }
@@ -14594,6 +14656,7 @@ function rCfgSec() {
       <button class="btn bg bsm" onclick="exportarAuditoria()">📋 Exportar Auditoria CSV</button>
       <button class="btn bg bsm" onclick="_v74_rodarAutoTesteUI()">🧪 Testar Sistema</button>
       <button class="btn bd bsm" onclick="_abrirTrocarSenhaMaster()">🔑 Trocar Senha Master</button>
+      <button class="btn bd bsm" onclick="_abrirTrocarSenhaAcesso()">🔐 Trocar minha senha de acesso</button>
       <button class="btn bg bsm" onclick="_obsRenderPainel()">📊 Diagnóstico do Sistema</button>
       <button class="btn bp bsm" onclick="_abrirSetupUnidade()">🏢 Configurar Balcão (Unidade)</button>
     </div>

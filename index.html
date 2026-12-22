@@ -28131,6 +28131,65 @@ function runFinancialTests() {
   }
 
   // ── Lista "Pagamentos lançados" na Folha ──
+  // [v139] 22/12/2026: comprovantes do banco anexados a cada pagamento (tabela recibo_comprovantes, só ADM vê, anexa e remove)
+  var _cps = {}, _cpsEm = 0, _cpsBusca = null, _CP_MAX = 3*1024*1024, _CP_TIPOS = ['application/pdf','image/jpeg','image/png'];
+  async function _pg139Carregar(){
+    if (_cpsBusca) return _cpsBusca;
+    _cpsBusca = (async function(){
+      var res = await _rest('recibo_comprovantes?select=id,rec_id,nome&order=enviado_em.asc', 'GET');
+      _cpsEm = Date.now();
+      if (!res.ok || !Array.isArray(res.data)) return false;
+      var novo = {}; res.data.forEach(function(x){ (novo[x.rec_id]||(novo[x.rec_id]=[])).push(x); });
+      var mudou = JSON.stringify(novo)!==JSON.stringify(_cps); _cps = novo; return mudou;
+    })();
+    try { return await _cpsBusca; } finally { _cpsBusca = null; }
+  }
+  function _cpHtml(r){
+    if (!_ehAdm()) return '';
+    var l = _cps[String(r.id)]||[];
+    return '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">'+l.map(function(x,i){
+      return '<span style="white-space:nowrap"><button class="btn bs bxs" title="'+_e(x.nome)+'" onclick="_pg139Ver(\''+_e(x.id)+'\')">📄 Comprovante'+(l.length>1?' '+(i+1):'')+'</button><button class="btn bg bxs" title="Remover comprovante" aria-label="Remover comprovante" onclick="_pg139Remover(\''+_e(x.id)+'\')">×</button></span>'; }).join('')+
+      '<label class="btn bg bxs" style="cursor:pointer">📎 Anexar<input type="file" accept="application/pdf,image/jpeg,image/png" data-comprovante="'+_e(r.id)+'" style="display:none" onchange="_pg139Anexar(\''+_e(r.id)+'\',this)"></label></div>';
+  }
+  async function _pg139Enviar(recId, arq){
+    if (!_ehAdm()) return 'Só ADM pode anexar comprovantes.';
+    if (!_rec(recId)) return 'Pagamento não encontrado.';
+    if (!arq || _CP_TIPOS.indexOf(arq.type)<0) return 'Use um arquivo PDF, JPG ou PNG.';
+    if (arq.size>_CP_MAX) return 'Arquivo maior que 3 MB.';
+    var b64 = await new Promise(function(ok, nok){ var f=new FileReader(); f.onload=function(){ ok(String(f.result).split(',')[1]||''); }; f.onerror=nok; f.readAsDataURL(arq); }).catch(function(){ return ''; });
+    if (!b64) return 'Não foi possível ler o arquivo.';
+    var res = await _rest('recibo_comprovantes', 'POST', { rec_id:String(recId), nome:String(arq.name||'comprovante').slice(0,120), mime:arq.type, tamanho:arq.size, dados_b64:b64 }, 'return=minimal');
+    if (!res.ok) return res.erro;
+    try { registrarAuditoria('COMPROVANTE_ANEXADO','Comprovante '+String(arq.name||'').slice(0,80)+' anexado ao pagamento '+recId, UA && UA.id); } catch(e){}
+    return '';
+  }
+  async function _pg139Anexar(recId, inp){
+    var arq = inp && inp.files && inp.files[0]; if (!arq) return;
+    toast('Enviando comprovante…','info');
+    var erro = await _pg139Enviar(recId, arq);
+    if (erro) { toast(erro,'error'); return; }
+    await _pg139Carregar(); toast('✅ Comprovante anexado.','success'); try { renderPage(); } catch(e){}
+  }
+  async function _pg139Ver(id){
+    if (!_ehAdm()) return;
+    var w = window.open('', '_blank');
+    var res = await _rest('recibo_comprovantes?select=nome,mime,dados_b64&id=eq.'+encodeURIComponent(id), 'GET');
+    var x = res.ok && res.data && res.data[0];
+    if (!x || _CP_TIPOS.indexOf(x.mime)<0) { if (w) w.close(); toast(res.erro||'Comprovante não encontrado.','error'); return; }
+    var bin = atob(x.dados_b64), u8 = new Uint8Array(bin.length); for (var i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u8],{type:x.mime}));
+    if (w) w.location.href = url; else { var a=document.createElement('a'); a.href=url; a.download=x.nome; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 120000);
+  }
+  async function _pg139Remover(id){
+    if (!_ehAdm() || !confirm('Remover este comprovante do histórico? O pagamento continua registrado.')) return;
+    var res = await _rest('recibo_comprovantes?id=eq.'+encodeURIComponent(id), 'DELETE', null, 'return=minimal');
+    if (!res.ok) { toast(res.erro,'error'); return; }
+    try { registrarAuditoria('COMPROVANTE_REMOVIDO','Comprovante '+id+' removido', UA && UA.id); } catch(e){}
+    await _pg139Carregar(); toast('Comprovante removido.','success'); try { renderPage(); } catch(e){}
+  }
+  window._pg139Anexar=_pg139Anexar; window._pg139Ver=_pg139Ver; window._pg139Remover=_pg139Remover; window._pg139Enviar=_pg139Enviar; window._pg139Carregar=_pg139Carregar;
+
   // [v138] Histórico permanente: todos os meses (antes só o mês atual), filtro por colaborador, descrição e código do Pix
   var _hxColab = '';
   window._pg138Filtro = function(v){ _hxColab = String(v||''); try { renderPage(); } catch(e){} };
@@ -28159,7 +28218,7 @@ function runFinancialTests() {
       vis.map(function(r){
         return '<tr><td>'+_e(_dh(r.solicitadoEm||r.dataHora))+'</td><td>'+_e(r.colaboradorNome||'')+'<div style="font-size:10px;color:var(--text3);max-width:320px">'+_e(r.descricao||'')+(r.pixTxid && _ehAdm() ? '<br>Código do Pix: '+_e(r.pixTxid) : '')+'</div></td><td style="font-weight:700">'+fM(r.valor)+'</td><td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td>'+
           (r.statusAprovacao==='aguardando_aprovacao' && pode ? '<button class="btn bp bxs" onclick="_pg107Link(\''+_e(r.id)+'\')">Enviar link</button>'
-            : ((r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : '—'))+'</td></tr>';
+            : ((r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : (_ehAdm()?'':'—')))+_cpHtml(r)+'</td></tr>';
       }).join('')+'</tbody></table></div></div>';
     return h;
   }
@@ -28252,6 +28311,7 @@ function runFinancialTests() {
         if (typeof html === 'string') {
           html = _pg110Acao(html);   // [v110] quem já foi pago (saldo zerado) não mostra o botão Pagar na tabela de cima
           html = html.replace(/onclick="_pagarColaborador\('([^'"\\<>]+)',[^)"]*\)"/g, 'onclick="_pg107Abrir(\'$1\')"') + _saldoHtml() + _listaHtml();
+          if (_ehAdm() && Date.now()-_cpsEm > 30000) { _cpsEm = Date.now(); _pg139Carregar().then(function(m){ if (m) { try { renderPage(); } catch(e){} } }).catch(function(){}); }   // [v139]
           // Busca novidades da nuvem (no máximo 1 vez a cada 30 s) e redesenha se algo mudou
           if (Date.now()-_ultimaAtualizacao > 30000) {
             _ultimaAtualizacao = Date.now();

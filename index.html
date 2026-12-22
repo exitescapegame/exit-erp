@@ -28535,7 +28535,7 @@ function runFinancialTests() {
 // ═══════════════════════════════════════════════════════════════════
 (function(){
   'use strict';
-  var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6', COR_META = '#C0392B';
+  var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6', COR_META = '#C0392B', COR_EV = '#b9a3e3';
   // [v114] Metas de faturamento 2027 definidas pelo Tiago (08/12/2026), todas as unidades somadas.
   // Regra dele: "sempre a próxima linha" = próximo degrau de R$ 25 mil acima do faturamento do mesmo mês de 2026.
   // Dezembro/2027 provisório (dez/2026 ainda em andamento): revisar em janeiro.
@@ -28565,10 +28565,46 @@ function runFinancialTests() {
     var lista; try { lista = (typeof rlsVendas==='function') ? rlsVendas() : (DB.vendas||[]); } catch(e){ lista = DB.vendas||[]; }
     return lista.filter(function(v){ return v && v.data && !_canc(v) && (!unid || String(v.unidadeId)===String(unid)); });
   }
+  function _ehEv(v){ return v.tipo==='evento'; }
+  // [v142 — 22/12/2026] De onde saiu o faturamento do mês: jogos, cada evento e o dia a dia por forma de pagamento. Só leitura.
+  var _FORMAS = { cartao_credito:'Crédito', cartao_debito:'Débito', pix:'Pix', dinheiro:'Dinheiro', boleto:'Boleto', transferencia:'Transferência', credito_cliente:'Crédito do cliente' };
+  function _formaRot(m){ return _FORMAS[m] || (m ? String(m).replace(/_/g,' ') : 'Não informado'); }
+  function _pgs(v){ return (Array.isArray(v.pagamentos) && v.pagamentos.length) ? v.pagamentos.map(function(p){ return { m:p.metodo||p.forma||'', v:_n(p.valor) }; }) : [{ m:v.formaPagamento||'', v:_val(v) }]; }
+  function _origemHtml(vendas, mes){
+    var lista = vendas.filter(function(v){ return String(v.data).slice(0,7)===mes; });
+    if (!lista.length) return '';
+    var ev = lista.filter(_ehEv).sort(function(a,b){ return String(a.data).localeCompare(String(b.data)); }), jg = lista.filter(function(v){ return !_ehEv(v); });
+    var soma = function(l){ return l.reduce(function(t,v){ return t+_val(v); },0); }, tot = soma(lista);
+    var dm = function(d){ d=String(d); return d.slice(8,10)+'/'+d.slice(5,7); };
+    var c = function(t,al,b){ return '<td style="padding:7px 8px;border-bottom:1px solid #eee9f6;text-align:'+(al||'left')+(al==='right'?';white-space:nowrap':'')+(b?';font-weight:700':'')+'">'+t+'</td>'; };
+    var th = function(t,al){ return '<th style="padding:7px 8px;text-align:'+(al||'left')+';background:#f3f0f8;color:'+COR_FAT+';font-size:11px">'+t+'</th>'; };
+    var jog = jg.reduce(function(t,v){ return t+_jog(v); },0), nj = jg.length;
+    var h = '<div id="vgOrigem" style="border:1px solid #d9cfec;border-radius:10px;padding:12px 14px;margin:14px 0;background:#fff">'+
+      '<div style="font-size:15px;font-weight:800;color:'+COR_FAT+';margin-bottom:8px">De onde saíram os '+_moeda(tot)+' de '+_mesLongo(mes)+'</div>'+
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+th('Data')+th('O que foi')+th('Forma')+th('Valor','right')+'</tr></thead><tbody>'+
+      (nj ? '<tr>'+c('Mês todo')+c('Jogos na loja: '+nj+(nj>1?' jogos':' jogo')+', '+jog+' jogadores')+c('Ver dia a dia abaixo')+c(_moeda(soma(jg)),'right',1)+'</tr>' : '')+
+      ev.map(function(v){
+        var nome = String(v.desc||v.descricao||'').replace(/^(Evento[:\s]+)+/i,'').replace(/\s*\((parcial|quitação)\)\s*$/,'');
+        if (!nome) { var e=(DB.eventos||[]).find(function(x){ return String(x.id)===String(v.eventoId); }); nome = (e && (e.nome||e.titulo||e.cliente)) || 'Evento'; }
+        return '<tr>'+c(dm(v.data))+c('Evento: '+_e(nome)+(v.obs?'<div style="font-size:11px;color:#6b6280">'+_e(v.obs)+'</div>':''))+c(_e(_pgs(v).map(function(p){ return _formaRot(p.m); }).join(' + ')))+c(_moeda(_val(v)),'right',1)+'</tr>'; }).join('')+
+      '<tr><td colspan="3" style="padding:8px;font-weight:800;color:'+COR_FAT+'">Total do mês</td><td style="padding:8px;text-align:right;white-space:nowrap;font-weight:800;color:'+COR_FAT+'">'+_moeda(tot)+'</td></tr></tbody></table></div>';
+    if (nj) {
+      var cols=[], dd={}, tf={};
+      jg.forEach(function(v){ var d=String(v.data).slice(0,10), o=dd[d]||(dd[d]={n:0,j:0,t:0,f:{}}), sp=0; o.n++; o.j+=_jog(v); o.t+=_val(v);
+        _pgs(v).forEach(function(p){ var k=_formaRot(p.m); if (cols.indexOf(k)<0) cols.push(k); o.f[k]=(o.f[k]||0)+p.v; tf[k]=(tf[k]||0)+p.v; sp+=p.v; });
+        var dif=+(_val(v)-sp).toFixed(2); if (Math.abs(dif)>0.009) { var z='Não informado'; if (cols.indexOf(z)<0) cols.push(z); o.f[z]=(o.f[z]||0)+dif; tf[z]=(tf[z]||0)+dif; } });
+      var ord=['Crédito','Débito','Pix','Dinheiro']; cols.sort(function(a,b){ var x=ord.indexOf(a), y=ord.indexOf(b); return (x<0?9:x)-(y<0?9:y); });
+      h += '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:'+COR_FAT+'">Ver os jogos dia a dia, com a forma de pagamento</summary><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'+
+        th('Data')+th('Jogos','right')+th('Jogadores','right')+cols.map(function(k){ return th(_e(k),'right'); }).join('')+th('Total do dia','right')+'</tr></thead><tbody>'+
+        Object.keys(dd).sort().map(function(d){ var o=dd[d]; return '<tr>'+c(dm(d)+' '+SEM[_diaSem(d)].slice(0,3).toLowerCase())+c(o.n,'right')+c(o.j,'right')+cols.map(function(k){ return c(o.f[k]?_moeda(o.f[k]):'—','right'); }).join('')+c(_moeda(o.t),'right',1)+'</tr>'; }).join('')+
+        '<tr>'+c('Total','left',1)+c(nj,'right',1)+c(jog,'right',1)+cols.map(function(k){ return c(_moeda(tf[k]),'right',1); }).join('')+c(_moeda(soma(jg)),'right',1)+'</tr></tbody></table></div></details>';
+    }
+    return h+'</div>';
+  }
   // Agrupa por chave (mês ou dia): faturamento, jogadores, vendas
   function _agrupa(vendas, tam){
     var g = {};
-    vendas.forEach(function(v){ var k=String(v.data).slice(0,tam); var o=g[k]||(g[k]={fat:0,jog:0,qtd:0}); o.fat+=_val(v); o.jog+=_jog(v); o.qtd++; });
+    vendas.forEach(function(v){ var k=String(v.data).slice(0,tam); var o=g[k]||(g[k]={fat:0,jog:0,qtd:0,ev:0,qev:0}); o.fat+=_val(v); o.jog+=_jog(v); if (_ehEv(v)) { o.ev+=_val(v); o.qev++; } else o.qtd++; });   // [v142] eventos separados dos jogos
     return g;
   }
 
@@ -28585,7 +28621,7 @@ function runFinancialTests() {
     var bw = pw/n, s = '';
     // [v126] valores na hora ao passar o mouse (caixa própria, no lugar da dica lenta do navegador); clique na barra escolhe o mês
     var vgId = 'vg'+(window._vgSeq = (window._vgSeq||0)+1);
-    (window._vgDados = window._vgDados||{})[vgId] = {rot:opts.rotTip||rotulos, fat:fat, jog:jog, qtd:opts.qtd||[], metas:metas, ate:(opts.ate!=null?opts.ate:n), chaves:opts.chaves||null};
+    (window._vgDados = window._vgDados||{})[vgId] = {rot:opts.rotTip||rotulos, fat:fat, jog:jog, qtd:opts.qtd||[], ev:opts.ev||null, metas:metas, ate:(opts.ate!=null?opts.ate:n), chaves:opts.chaves||null};
     s += '<div style="position:relative"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="'+_e(opts.titulo||'Gráfico')+'"><style>.vgh{fill:#7a5bb5;fill-opacity:0}.vgh:hover{fill-opacity:.10}</style>';
     for (var i=0;i<=4;i++){
       var y = mT+ph-ph*i/4;
@@ -28600,6 +28636,7 @@ function runFinancialTests() {
       var dest = opts.destaque!=null && k===opts.destaque;
       if (dest) s += '<rect x="'+x0.toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="#f3f0f8"/>';
       s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="3" fill="'+(dest?COR_FAT:'#7a5bb5')+'"/>';
+      if (opts.ev && opts.ev[k]>0) { var hE = ph*opts.ev[k]/maxF; s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+hE.toFixed(1)+'" rx="3" fill="'+COR_EV+'"/>'; }   // [v142] parte de eventos
       if (opts.valores && fat[k]>0) s += '<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(mT+ph-h-4).toFixed(1)+'" text-anchor="middle" font-size="9" font-weight="700" fill="'+COR_FAT+'">'+_vgNum(fat[k])+'</text>';
       var cx = x0+bw/2, cy = mT+ph-ph*jog[k]/maxJ; pts.push(cx.toFixed(1)+','+cy.toFixed(1));
       if (gira) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+14)+'" text-anchor="end" font-size="10" fill="#555" transform="rotate(-40 '+cx.toFixed(1)+' '+(H-mB+14)+')">'+_e(rotulos[k])+'</text>';
@@ -28619,7 +28656,7 @@ function runFinancialTests() {
       s += '<rect class="vgh" x="'+(mL+bw*q).toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+(H-mT-6)+'" onmousemove="window._vgTip(event,\''+vgId+'\','+q+')" onmouseleave="window._vgOut(\''+vgId+'\')" onclick="window._vgClick(event,\''+vgId+'\','+q+')"'+(_clic?' style="cursor:pointer"':'')+'/>';
     }
     s += '</svg><div id="'+vgId+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div>';
-    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> Faturamento (escala à esquerda)</span><span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(gira?' (em R$ mil)':'')+'</span>' : '')+'</div>';
+    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> '+(opts.ev?'Jogos':'Faturamento')+' (escala à esquerda)</span>'+(opts.ev?'<span><span style="display:inline-block;width:12px;height:12px;background:'+COR_EV+';border-radius:2px;vertical-align:-2px"></span> Eventos</span>':'')+'<span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(gira?' (em R$ mil)':'')+'</span>' : '')+'</div>';
     return s;
   }
 
@@ -28628,7 +28665,7 @@ function runFinancialTests() {
     var d = (window._vgDados||{})[id], t = document.getElementById(id+'t'); if (!d || !t) return;
     var h = '<div style="font-weight:700">'+_e(d.rot[i])+'</div>';
     if (i >= d.ate) h += (d.metas[i] ? 'Meta: '+_moeda(d.metas[i]) : 'Sem dados')+'<br><span style="color:#6b6280">ainda não começou</span>';
-    else h += 'Faturamento: '+_moeda(d.fat[i])+'<br>Jogadores: '+d.jog[i]+(d.qtd[i]!=null?'<br>Jogos: '+d.qtd[i]:'')+(d.metas[i] ? '<br>Meta: '+_moeda(d.metas[i])+' ('+(d.fat[i]/d.metas[i]*100).toFixed(0)+'%)' : '');
+    else h += 'Faturamento: '+_moeda(d.fat[i])+(d.ev && d.ev[i]>0 ? '<br>&nbsp;· Jogos: '+_moeda(d.fat[i]-d.ev[i])+'<br>&nbsp;· Eventos: '+_moeda(d.ev[i]) : '')+'<br>Jogadores: '+d.jog[i]+(d.qtd[i]!=null?'<br>Nº de jogos: '+d.qtd[i]:'')+(d.metas[i] ? '<br>Meta: '+_moeda(d.metas[i])+' ('+(d.fat[i]/d.metas[i]*100).toFixed(0)+'%)' : '');
     t.innerHTML = h; t.style.display = 'block';
     var box = t.parentNode.getBoundingClientRect(), x = ev.clientX-box.left+14, y = ev.clientY-box.top-10;
     if (x+t.offsetWidth > box.width) x = ev.clientX-box.left-t.offsetWidth-14;
@@ -28637,7 +28674,7 @@ function runFinancialTests() {
   window._vgOut = function(id){ var t = document.getElementById(id+'t'); if (t) t.style.display = 'none'; };
   window._vgClick = function(ev, id, i){
     var d = (window._vgDados||{})[id]; if (!d) return;
-    if (d.chaves && d.chaves[i] && d.chaves[i] <= _hj().slice(0,7)) { window._vgMes = d.chaves[i]; renderPage(); return; }
+    if (d.chaves && d.chaves[i] && d.chaves[i] <= _hj().slice(0,7)) { window._vgMes = d.chaves[i]; renderPage(); setTimeout(function(){ var o=document.getElementById('vgOrigem'); if (o && o.scrollIntoView) o.scrollIntoView({behavior:'smooth',block:'nearest'}); }, 60); return; }
     window._vgTip(ev, id, i);
   };
 
@@ -28680,7 +28717,7 @@ function runFinancialTests() {
     // Dia a dia do mês escolhido
     var dias = _diasMes(mes).filter(function(d){ return d<=hj; });
     var gd = dias.map(function(d){ return porDia[d] || {fat:0,jog:0,qtd:0}; });
-    var semVenda = gd.filter(function(o){ return o.qtd===0; }).length;
+    var semVenda = gd.filter(function(o){ return o.qtd===0 && !o.qev; }).length;
 
     // Média por dia da semana nos 12 meses (até hoje; dias sem venda contam como zero)
     var ini = _somaMes(mes,-11)+'-01', sem = [0,1,2,3,4,5,6].map(function(){ return {fat:0,jog:0,dias:0}; });
@@ -28710,8 +28747,8 @@ function runFinancialTests() {
       _caixa('Valor médio por jogador', _moeda(ticketJog), 'mês anterior: '+_moeda(ant.jog?ant.fat/ant.jog:0))+
       '</div>';
 
-    h += '<div class="card" style="margin-bottom:14px"><div class="ct">Últimos 12 meses</div><div style="font-size:11px;color:#6b6280;margin:-4px 0 6px">Passe o mouse na coluna para ver os valores. Clique numa barra para escolher o mês.</div>'+
-      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:meses.indexOf(mes), valores:true, clicavel:true, chaves:meses, qtd:gm.map(function(o){ return o.qtd; }), metas: unid ? [] : meses.map(_meta), ate: meses.filter(function(m){ return m<=mesHoje; }).length})+
+    h += '<div class="card" style="margin-bottom:14px"><div class="ct">Últimos 12 meses</div><div style="font-size:11px;color:#6b6280;margin:-4px 0 6px">Passe o mouse na coluna para ver os valores. Clique numa barra para ver, logo abaixo, de onde saiu cada valor.</div>'+
+      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:meses.indexOf(mes), valores:true, clicavel:true, chaves:meses, qtd:gm.map(function(o){ return o.qtd; }), ev:gm.map(function(o){ return +(o.ev||0).toFixed(2); }), metas: unid ? [] : meses.map(_meta), ate: meses.filter(function(m){ return m<=mesHoje; }).length})+_origemHtml(vendas, mes)+
       '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th>'+(unid?'':'<th>Meta</th>')+'<th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
       meses.map(function(m, k){ var o=gm[k], p=k? gm[k-1] : (porMes[_somaMes(m,-1)]||{fat:0});
         return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td>'+(unid?'':'<td>'+(_meta(m)?_moeda(_meta(m))+(o.fat?' ('+(o.fat/_meta(m)*100).toFixed(0)+'%)':''):'—')+'</td>')+'<td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+_var(o.fat, p.fat)+'</td></tr>'; }).reverse().join('')+
@@ -28757,6 +28794,7 @@ function runFinancialTests() {
   }
   window.rVendasGrafico = rVendasGrafico;
   console.log('🔒 [INTEGRIDADE v111] Gráfico de Vendas e Jogadores (12 meses, dia a dia, dia da semana) ativo');
+  console.log('🔒 [INTEGRIDADE v142] Clique no mês mostra de onde saiu o faturamento (jogos, eventos, dia a dia)');
   console.log('🔒 [INTEGRIDADE v114] Metas de faturamento 2027 no gráfico de Vendas e Jogadores');
 })();
   </script>

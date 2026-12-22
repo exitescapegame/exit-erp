@@ -10848,17 +10848,25 @@ function rProvisoes(){
   </div>`;
 }
 
+// [v138] 22/12/2026: período já quitado do colaborador (recibos, categoria colaborador_fechamento: fechadoAte + recibosIncluidos).
+// A Folha e o "Saldo a pagar" contam só o que veio depois. Sem fechamento registrado, tudo segue como antes.
+function _fechColab(id){
+  let f=null;
+  (DB.recibos||[]).forEach(r=>{ if(r.categoria==='colaborador_fechamento' && String(r.refId)===String(id) && /^\d{4}-\d{2}-\d{2}$/.test(r.fechadoAte||'') && (!f || r.fechadoAte>f.fechadoAte)) f=r; });
+  return f;
+}
 function rFolha(){
   // RLS: não-ADM só vê folha da sua unidade
   const mes=hoje().slice(0,7);
   const colabsVisiveis=rlsColaboradores().filter(c=>c.ativo);
   const colabIds=new Set(colabsVisiveis.map(c=>c.id));
-  const pt=rlsPontos().filter(p=>p.data&&p.data.startsWith(mes)&&p.saida&&colabIds.has(p.colaboradorId));
+  const fech={}; colabsVisiveis.forEach(c=>{const f=_fechColab(c.id); if(f) fech[c.id]=f.fechadoAte;}); // [v138]
+  const pt=rlsPontos().filter(p=>p.data&&p.data.startsWith(mes)&&p.saida&&colabIds.has(p.colaboradorId)&&!(fech[p.colaboradorId]&&p.data<=fech[p.colaboradorId]));
   const ls=colabsVisiveis.map(c=>{const pp=pt.filter(x=>x.colaboradorId===c.id);const hrs=pp.reduce((s,p)=>s+(p.duracaoMs||0),0)/3600000;const prev=+(hrs*(c.valorHora||0)).toFixed(2);const cg=DB.cargos.find(g=>g.id===c.cargoId);const u=DB.unidades.find(x=>String(x.id)===String(c.unidadeId));return{c,hrs,prev,dias:[...new Set(pp.map(p=>p.data))].length,cg,u};});
   const totFolha=ls.reduce((s,l)=>s+l.prev,0);
   return`<div class="met yw" style="margin-bottom:14px"><div class="ml">Previsão Folha — ${mes}</div><div class="mv">${fM(totFolha)}</div></div>
   <div class="tw"><table><thead><tr><th>Colaborador</th><th>Cargo</th><th>Unidade</th><th>Dias</th><th>Horas</th><th>R$/hora</th><th>Previsão</th><th>Ação</th></tr></thead><tbody>
-    ${ls.map(l=>`<tr><td>${san(l.c.nome)}</td><td>${san(l.cg?.nome||'')}</td><td>${san(l.u?.nome||'')}</td><td>${l.dias}</td><td style="color:var(--accent)">${l.hrs.toFixed(1)}h</td><td>${fM(l.c.valorHora||0)}</td><td style="font-weight:700;color:${l.prev>0?'var(--success)':'var(--text2)'}">${fM(l.prev)}</td><td>${l.prev>0&&(isAdm()||tP('pagar_folha'))?`<button class="btn bs bxs" onclick="_pagarColaborador('${l.c.id}',${l.prev})">💵 Pagar</button>`:'—'}</td></tr>`).join('')}
+    ${ls.map(l=>`<tr><td>${san(l.c.nome)}${fech[l.c.id]?`<div style="font-size:10px;color:var(--text3)">quitado até ${fD(fech[l.c.id])}</div>`:''}</td><td>${san(l.cg?.nome||'')}</td><td>${san(l.u?.nome||'')}</td><td>${l.dias}</td><td style="color:var(--accent)">${l.hrs.toFixed(1)}h</td><td>${fM(l.c.valorHora||0)}</td><td style="font-weight:700;color:${l.prev>0?'var(--success)':'var(--text2)'}">${fM(l.prev)}</td><td>${l.prev>0&&(isAdm()||tP('pagar_folha'))?`<button class="btn bs bxs" onclick="_pagarColaborador('${l.c.id}',${l.prev})">💵 Pagar</button>`:'—'}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -27821,8 +27829,9 @@ function runFinancialTests() {
   var INICIO = '2026-11';
   function _saldo(c){
     var porDia = (parseFloat(c.valeTransporte)||0)+(parseFloat(c.valeAlimentacao)||0);
+    var fech = _fechColab(c.id), incl = (fech && fech.recibosIncluidos) || [];   // [v138]
     var pts = (typeof rlsPontos==='function' ? rlsPontos() : (DB.pontos||[]))
-      .filter(function(p){ return p.data && String(p.data).slice(0,7)>=INICIO && p.saida && String(p.colaboradorId)===String(c.id); });
+      .filter(function(p){ return p.data && !(fech && String(p.data)<=fech.fechadoAte) && String(p.data).slice(0,7)>=INICIO && p.saida && String(p.colaboradorId)===String(c.id); });
     var porMes = {};
     pts.forEach(function(p){ var m=String(p.data).slice(0,7); var o=porMes[m]||(porMes[m]={ms:0,dias:{}}); o.ms+=(p.duracaoMs||0); o.dias[p.data]=1; });
     var vh=0, vb=0, hrs=0, dias=0;
@@ -27833,14 +27842,15 @@ function runFinancialTests() {
     var pago=0, aguard=0, anterior=0;
     (DB.recibos||[]).forEach(function(r){
       // [v137] 22/12/2026: atrasados de antes do Controle de Acesso (recibos, categoria colaborador_saldo_anterior) somam no devido
-      if (r.categoria==='colaborador_saldo_anterior' && String(r.refId)===String(c.id)) { anterior += (+r.valor||0); return; }
+      if (r.categoria==='colaborador_saldo_anterior' && String(r.refId)===String(c.id)) { if (!fech) anterior += (+r.valor||0); return; }
       if (r.categoria!=='colaborador' || String(r.refId)!==String(c.id)) return;
+      if (incl.indexOf(String(r.id))>=0) return;   // [v138] pagamento já contado no período quitado
       if (String(r.solicitadoEm||r.dataHora||r.data||'').slice(0,7)<INICIO) return;
       if (r.statusAprovacao==='aguardando_aprovacao') aguard += (+r.valor||0);
       else if (r.statusAprovacao==='aprovado' || (r.assinado===true && !r.statusAprovacao)) pago += (+r.valor||0);
     });
     var devido = +(vh+vb+anterior).toFixed(2);
-    return { anterior:+anterior.toFixed(2), valorHoras:+vh.toFixed(2), valorBeneficios:+vb.toFixed(2), hrs:hrs, dias:dias, porDia:porDia, meses:Object.keys(porMes).length,
+    return { fechadoAte: fech ? fech.fechadoAte : '', anterior:+anterior.toFixed(2), valorHoras:+vh.toFixed(2), valorBeneficios:+vb.toFixed(2), hrs:hrs, dias:dias, porDia:porDia, meses:Object.keys(porMes).length,
              devido:devido, pago:+pago.toFixed(2), aguard:+aguard.toFixed(2), saldo:+(devido-pago-aguard).toFixed(2) };
   }
 
@@ -27922,7 +27932,7 @@ function runFinancialTests() {
     if (sd.aguard>0) h += '<div style="background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.45);border-radius:8px;padding:10px;font-size:12px;margin-bottom:10px">⚠️ Já existe pagamento aguardando confirmação de '+_e(c.nome)+': <strong>'+fM(sd.aguard)+'</strong>. Ele já está descontado do saldo abaixo.</div>';
     if (sd.saldo<=0) h += '<div style="background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.4);border-radius:8px;padding:10px;font-size:12px;margin-bottom:10px">'+(sd.saldo<0 ? 'Foi pago '+fM(-sd.saldo)+' a mais do que o devido até agora.' : 'Não há saldo a pagar para '+_e(c.nome)+' neste momento.')+'</div>';
     h += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px">'+
-      _linha('Horas trabalhadas desde 11/2026 ('+sd.hrs.toFixed(1)+'h)', fM(sd.valorHoras))+
+      _linha('Horas trabalhadas '+(sd.fechadoAte?'depois de '+fD(sd.fechadoAte):'desde 11/2026')+' ('+sd.hrs.toFixed(1)+'h)', fM(sd.valorHoras))+
       _linha('Benefícios VT + VA ('+sd.dias+' dia(s) × '+fM(sd.porDia)+')', fM(sd.valorBeneficios))+
       (sd.anterior>0 ? _linha('Atrasados até 22/11/2026', fM(sd.anterior)) : '')+
       _linha('Total devido', fM(sd.devido))+
@@ -28093,7 +28103,7 @@ function runFinancialTests() {
       var g = await _gerarLink(rec);
       if (!g.ok){
         el('mPg107B').innerHTML = '<div style="color:var(--danger);font-size:13px;margin-bottom:10px">'+_e(g.erro)+'</div>'+
-          '<div style="font-size:12px;color:var(--text2);margin-bottom:12px">O pagamento de '+fM(rec.valor)+' ficou lançado. Gere o link depois em Financeiro → Folha de Pagamento → Pagamentos lançados.</div>'+
+          '<div style="font-size:12px;color:var(--text2);margin-bottom:12px">O pagamento de '+fM(rec.valor)+' ficou lançado. Gere o link depois em Financeiro → Folha de Pagamento → Histórico de pagamentos.</div>'+
           '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn bg" onclick="CM(\'mPg107\')">Fechar</button><button class="btn bp" onclick="_pg107Link(\''+_e(recId)+'\',true)">Tentar de novo</button></div>';
         return;
       }
@@ -28121,25 +28131,33 @@ function runFinancialTests() {
   }
 
   // ── Lista "Pagamentos lançados" na Folha ──
+  // [v138] Histórico permanente: todos os meses (antes só o mês atual), filtro por colaborador, descrição e código do Pix
+  var _hxColab = '';
+  window._pg138Filtro = function(v){ _hxColab = String(v||''); try { renderPage(); } catch(e){} };
   function _situacao(r){
+    if (r.categoria==='colaborador_informativo') return '<span style="color:var(--text2);font-weight:700">'+_e(r.situacaoTexto||'Registro')+'</span>';
     if (r.statusAprovacao==='aguardando_aprovacao') return '<span style="color:#b8962e;font-weight:700">Aguardando confirmação</span>';
     if (r.statusAprovacao==='recusado') return '<span style="color:var(--danger);font-weight:700">Não concordou</span>'+(r.recusadoEm?'<div style="font-size:10px;color:var(--text3)">'+_e(_dh(r.recusadoEm))+'</div>':'');
     if (r.statusAprovacao==='aprovado' || r.assinado) return '<span style="color:var(--success);font-weight:700">Confirmado</span><div style="font-size:10px;color:var(--text3)">'+_e(_dh(r.assinaturaDataHora))+(r.canalAssinatura==='link_celular'?' · pelo celular':' · com PIN no ERP')+'</div>';
     return '—';
   }
   function _listaHtml(){
-    var mes = _mes();
-    var vis = (DB.recibos||[]).filter(function(r){
-      if (r.categoria!=='colaborador' || !r.statusAprovacao) return false;
+    var todos = (DB.recibos||[]).filter(function(r){
+      var info = r.categoria==='colaborador_informativo';
+      if (!info && (r.categoria!=='colaborador' || !r.statusAprovacao)) return false;
       try { if (typeof rlsCanAccess==='function' && !rlsCanAccess(r.unidadeId)) return false; } catch(e){}
-      return r.statusAprovacao==='aguardando_aprovacao' || String(r.solicitadoEm||r.data||'').slice(0,7)===mes;
+      return info || r.statusAprovacao==='aguardando_aprovacao' || String(r.solicitadoEm||r.data||'').slice(0,7)>=INICIO;
     }).sort(function(a,b){ return String(b.solicitadoEm||'').localeCompare(String(a.solicitadoEm||'')); });
     var pode = _pode();
-    var h = '<div class="card" style="margin-top:14px"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Pagamentos lançados — '+_e(mes)+'</span><button class="btn bg bxs" onclick="_pg107AtualizarTela()">Atualizar</button></div>';
-    if (!vis.length) return h+'<div class="empty"><div>Nenhum pagamento lançado neste mês.</div></div></div>';
-    h += '<div class="tw"><table><thead><tr><th>Lançado em</th><th>Colaborador</th><th>Valor</th><th>Pago por</th><th>Situação</th><th>Ação</th></tr></thead><tbody>'+
+    var nomes = {}; todos.forEach(function(r){ nomes[String(r.refId)] = r.colaboradorNome || (_colab(r.refId)||{}).nome || ''; });
+    if (_hxColab && !nomes.hasOwnProperty(_hxColab)) _hxColab = '';
+    var vis = todos.filter(function(r){ return !_hxColab || String(r.refId)===_hxColab; });
+    var h = '<div class="card" style="margin-top:14px"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Histórico de pagamentos</span><span style="display:flex;gap:8px;align-items:center"><select aria-label="Filtrar por colaborador" onchange="_pg138Filtro(this.value)" style="width:auto"><option value="">Todos</option>'+
+      Object.keys(nomes).sort(function(a,b){ return nomes[a].localeCompare(nomes[b]); }).map(function(k){ return '<option value="'+_e(k)+'"'+(k===_hxColab?' selected':'')+'>'+_e(nomes[k])+'</option>'; }).join('')+'</select><button class="btn bg bxs" onclick="_pg107AtualizarTela()">Atualizar</button></span></div>';
+    if (!vis.length) return h+'<div class="empty"><div>Nenhum pagamento lançado.</div></div></div>';
+    h += '<div class="tw"><table><thead><tr><th>Data</th><th>Colaborador</th><th>Valor</th><th>Pago por</th><th>Situação</th><th>Ação</th></tr></thead><tbody>'+
       vis.map(function(r){
-        return '<tr><td>'+_e(_dh(r.solicitadoEm||r.dataHora))+'</td><td>'+_e(r.colaboradorNome||'')+'</td><td style="font-weight:700">'+fM(r.valor)+'</td><td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td>'+
+        return '<tr><td>'+_e(_dh(r.solicitadoEm||r.dataHora))+'</td><td>'+_e(r.colaboradorNome||'')+'<div style="font-size:10px;color:var(--text3);max-width:320px">'+_e(r.descricao||'')+(r.pixTxid && _ehAdm() ? '<br>Código do Pix: '+_e(r.pixTxid) : '')+'</div></td><td style="font-weight:700">'+fM(r.valor)+'</td><td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td>'+
           (r.statusAprovacao==='aguardando_aprovacao' && pode ? '<button class="btn bp bxs" onclick="_pg107Link(\''+_e(r.id)+'\')">Enviar link</button>'
             : ((r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : '—'))+'</td></tr>';
       }).join('')+'</tbody></table></div></div>';
@@ -28152,11 +28170,11 @@ function runFinancialTests() {
     var pode = _pode(), tot = 0;
     var linhas = colabs.map(function(c){ return { c:c, s:_saldo(c) }; }).filter(function(x){ return x.s.devido>0 || x.s.pago>0 || x.s.aguard>0; });
     linhas.forEach(function(x){ if (x.s.saldo>0) tot += x.s.saldo; });
-    var h = '<div class="card" style="margin-top:14px"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Saldo a pagar — acumulado desde 11/2026</span><span style="font-weight:800;color:var(--success)">'+fM(tot)+'</span></div>';
+    var h = '<div class="card" style="margin-top:14px"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Saldo a pagar</span><span style="font-weight:800;color:var(--success)">'+fM(tot)+'</span></div>';
     if (!linhas.length) return h+'<div class="empty"><div>Nenhum valor devido até agora.</div></div></div>';
     h += '<div class="tw"><table><thead><tr><th>Colaborador</th><th>Total devido (horas + VT/VA)</th><th>Já pago</th><th>Aguardando confirmação</th><th>Saldo</th><th>Ação</th></tr></thead><tbody>'+
       linhas.map(function(x){ var s=x.s;
-        return '<tr><td>'+_e(x.c.nome)+'</td><td>'+fM(s.devido)+(s.anterior>0?'<div style="font-size:10px;color:var(--text3)">inclui '+fM(s.anterior)+' de atrasados até 22/11/2026</div>':'')+'</td><td>'+fM(s.pago)+'</td><td>'+(s.aguard>0?'<span style="color:#b8962e;font-weight:700">'+fM(s.aguard)+'</span>':fM(0))+'</td>'+
+        return '<tr><td>'+_e(x.c.nome)+'</td><td>'+fM(s.devido)+(s.fechadoAte?'<div style="font-size:10px;color:var(--text3)">só o que veio depois de '+fD(s.fechadoAte)+' (até essa data está quitado)</div>':'')+(s.anterior>0?'<div style="font-size:10px;color:var(--text3)">inclui '+fM(s.anterior)+' de atrasados até 22/11/2026</div>':'')+'</td><td>'+fM(s.pago)+'</td><td>'+(s.aguard>0?'<span style="color:#b8962e;font-weight:700">'+fM(s.aguard)+'</span>':fM(0))+'</td>'+
           '<td style="font-weight:800;color:'+(s.saldo>0?'var(--success)':(s.saldo<0?'var(--danger)':'var(--text2)'))+'">'+(s.saldo<0?'− '+fM(-s.saldo)+' (pago a mais)':fM(s.saldo))+'</td>'+
           '<td>'+(pode && s.saldo>0 ? '<button class="btn bs bxs" onclick="_pg107Abrir(\''+_e(x.c.id)+'\')">💵 Pagar</button>' : '—')+'</td></tr>';
       }).join('')+'</tbody></table></div></div>';

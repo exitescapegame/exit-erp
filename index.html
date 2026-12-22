@@ -3328,6 +3328,73 @@ async function _verificarSenhaMaster(pin){
   return false;
 }
 
+// [v141] 22/12/2026: ESQUECI A SENHA MASTER — o ADM confirma com a senha de acesso (login) e define uma nova.
+// Só conclui se a nuvem confirmar a gravação; se falhar, a senha master anterior continua valendo.
+function _abrirRedefinirSenhaMaster(){
+  if(!(typeof isAdm==='function' && isAdm())){ toast('Apenas o administrador pode redefinir a senha master.','error'); return; }
+  const email=window._unidadeSession?.user?.email||'';
+  if(!email){ toast('Saia do sistema, entre de novo e tente outra vez.','error'); return; }
+  el('mTrocarSenhaMaster')?.remove(); el('mRedefinirSenhaMaster')?.remove();
+  const m=document.createElement('div'); m.className='mo open'; m.id='mRedefinirSenhaMaster';
+  document.body.appendChild(m);
+  m.innerHTML=`<div class="md" style="max-width:440px">
+    <div class="mh"><span class="mti">🔑 Esqueci a senha master</span><button class="mc" onclick="CM('mRedefinirSenhaMaster')">×</button></div>
+    <div class="mb">
+      <div style="font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:12px">Confirme que é você com a senha que usa para entrar com o e-mail <strong id="rsmEmail"></strong> e escolha a nova senha master. Backups cifrados antigos continuam abrindo só com a senha da época.</div>
+      <div class="fg"><label>Sua senha de acesso (a do login)</label><input type="password" id="rsmLogin" autocomplete="current-password" placeholder="A senha que você usa para entrar"></div>
+      <div class="fg"><label>Nova senha master</label><input type="password" id="rsmNova" autocomplete="new-password" placeholder="Mínimo 12 caracteres, com maiúscula, número e símbolo"></div>
+      <div class="fg"><label>Confirme a nova senha master</label><input type="password" id="rsmConf" autocomplete="new-password" placeholder="Repita a nova senha master"></div>
+      <div id="rsmErr" style="display:none;color:var(--danger);font-size:12px;margin-top:6px"></div>
+    </div>
+    <div class="mf">
+      <button class="btn bg" onclick="CM('mRedefinirSenhaMaster')">Cancelar</button>
+      <button class="btn bp" id="rsmBtn" onclick="_confirmarRedefinirSenhaMaster()">Salvar nova senha</button>
+    </div>
+  </div>`;
+  el('rsmEmail').textContent=email;
+  setTimeout(()=>el('rsmLogin')?.focus(),150);
+}
+async function _confirmarRedefinirSenhaMaster(){
+  const login=el('rsmLogin')?.value||'', nova=el('rsmNova')?.value||'', conf=el('rsmConf')?.value||'';
+  const err=el('rsmErr'), btn=el('rsmBtn');
+  const showErr=(t)=>{ if(err){err.textContent=t;err.style.display='block';} };
+  if(btn?.disabled) return;
+  if(!(typeof isAdm==='function' && isAdm())){ showErr('⛔ Apenas o administrador.'); return; }
+  if(!login){ showErr('⛔ Digite a sua senha de acesso.'); return; }
+  if(nova.length<12){ showErr('⛔ A nova senha deve ter no mínimo 12 caracteres.'); return; }
+  if(!/[A-Z]/.test(nova)||!/[0-9]/.test(nova)||!/[^A-Za-z0-9\s]/.test(nova)){ showErr('⛔ Use ao menos uma maiúscula, um número e um símbolo.'); return; }
+  if(/\s/.test(nova)){ showErr('⛔ A senha não pode conter espaços.'); return; }
+  if(nova===login){ showErr('⛔ Use uma senha diferente da senha de acesso.'); return; }
+  if(nova!==conf){ showErr('⛔ A confirmação não confere com a nova senha.'); return; }
+  if(err) err.style.display='none';
+  if(btn){ btn.disabled=true; btn.textContent='Salvando...'; }
+  const cfg=DB.config, antes={h:cfg.senhaMasterHashSec,s:cfg.senhaMasterSalt};
+  let gravou=false;
+  try{
+    const email=window._unidadeSession?.user?.email||'';
+    // 1. Confere a senha de acesso no servidor
+    const r=await fetch(SUPA_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'apikey':SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:login})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.access_token){ showErr(r.status===429?'⛔ Muitas tentativas. Espere alguns minutos.':(r.status>=500?'⛔ Servidor indisponível. Tente de novo.':'⛔ A senha de acesso está incorreta.')); return; }
+    fetch(SUPA_URL+'/auth/v1/logout?scope=local',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+d.access_token}}).catch(()=>{});
+    if(d.user?.app_metadata?.papel!=='adm'){ showErr('⛔ Este login não é de administrador.'); return; }
+    // 2. Grava na nuvem e só conclui se ela confirmar
+    const {hash,salt}=await hashPinSeguro(nova);
+    if(typeof unidadeRenovarToken==='function') await unidadeRenovarToken();
+    cfg.senhaMasterHashSec=hash; cfg.senhaMasterSalt=salt;
+    gravou=await _salvarConfigComConfirmacao('config', cfg);
+    if(!gravou){ showErr('⛔ A nuvem não confirmou. A senha master NÃO foi trocada. Tente de novo.'); return; }
+    if(typeof registrarAuditoria==='function') registrarAuditoria('SENHA_MASTER_REDEFINIDA','Senha master redefinida pelo ADM com a senha de acesso',UA?.id);
+    try{ if(typeof inicializarSeguranca==='function') await inicializarSeguranca(nova); }catch(e){}
+    try{ if(typeof sDB==='function') sDB(); }catch(e){}
+    el('mRedefinirSenhaMaster')?.remove();
+    toast('✅ Nova senha master salva e confirmada na nuvem. Guarde-a em local seguro.','success');
+  }catch(e){ showErr('⛔ Sem conexão. A senha master não foi trocada.'); }
+  finally{
+    if(!gravou){ cfg.senhaMasterHashSec=antes.h; cfg.senhaMasterSalt=antes.s; }
+    if(btn){ btn.disabled=false; btn.textContent='Salvar nova senha'; }
+  }
+}
 // [v140] 22/12/2026: TROCA DA SENHA DE ACESSO (login do Supabase) — confere a senha atual, grava a nova
 // e desconecta os outros aparelhos que usam este mesmo login. A senha não é guardada nem registrada.
 function _abrirTrocarSenhaAcesso(){
@@ -3400,7 +3467,8 @@ function _abrirTrocarSenhaMaster(){
     <div class="mh"><span class="mti">🔑 Trocar Senha Master</span><button class="mc" onclick="CM('mTrocarSenhaMaster')">×</button></div>
     <div class="mb">
       <div style="font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:12px">A senha master protege retiradas de caixa e operações administrativas. Escolha uma senha forte e única, e guarde em local seguro — sem ela, os backups não podem ser recuperados.</div>
-      <div class="fg"><label>Senha atual</label><input type="password" id="tsmAtual" placeholder="Digite a senha master atual"></div>
+      <div class="fg"><label>Senha atual</label><input type="password" id="tsmAtual" placeholder="Digite a senha master atual">
+        <button type="button" onclick="_abrirRedefinirSenhaMaster()" style="background:none;border:none;padding:6px 0 0;color:#3D1A6E;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer">Esqueci a senha master</button></div>
       <div class="fg"><label>Nova senha</label><input type="password" id="tsmNova" oninput="_senhaMasterForca(this.value)" placeholder="Mínimo 12 caracteres, com maiúscula, número e símbolo">
         <div id="senhaMasterForcaBar" style="margin-top:6px;height:5px;background:#e0e0ec;border-radius:3px;overflow:hidden"><div id="senhaMasterForcaFill" style="height:100%;width:0;background:var(--danger);transition:var(--tr)"></div></div>
         <div id="senhaMasterForcaTxt" style="font-size:11px;color:var(--text3);margin-top:3px"></div>

@@ -28409,7 +28409,7 @@ function runFinancialTests() {
   window._pg143Ficha=_pg143Ficha; window._pg143Imprimir=_pg143Imprimir;
   // [v144 — 22/12/2026] Folha em abas, para equipe grande: Falta pagar, Equipe, Horas do mês e Histórico.
   // Busca e loja valem para as quatro abas. Só organiza a tela: as contas são as mesmas (_saldo, _diasDe, _devidoAte).
-  var _fp = { aba:'pagar', busca:'', loja:'', mesH:'', mesP:'', lim:20 };
+  var _fp = { aba:'pagar', busca:'', loja:'', mesH:'', mesP:'', quem:'', lim:20 };
   function _semAcento(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
   function _fpLoja(id){ var u=(DB.unidades||[]).find(function(x){ return String(x.id)===String(id); }); return u ? u.nome : ''; }
   function _fpPassa(nome, unidadeId){ return (!_fp.busca || _semAcento(nome).indexOf(_semAcento(_fp.busca))>=0) && (!_fp.loja || String(unidadeId)===_fp.loja); }
@@ -28473,15 +28473,27 @@ function runFinancialTests() {
     var pode=_pode(), todos=_fpPags(), ms={}; todos.forEach(function(r){ ms[_fpData(r).slice(0,7)]=1; });
     var meses=Object.keys(ms).filter(function(m){ return /^\d{4}-\d{2}$/.test(m); }).sort().reverse(), mes=ms[_fp.mesP]?_fp.mesP:'';
     var vis=todos.filter(function(r){ var c=_colab(r.refId)||{}; return _fpPassa(c.nome||r.colaboradorNome, c.unidadeId||r.unidadeId) && (!mes || _fpData(r).slice(0,7)===mes); });
-    var esp=function(r){ return r.statusAprovacao==='aguardando_aprovacao'?0:1; }; vis.sort(function(a,b){ return esp(a)-esp(b); });
-    var h=_fpTopo(vis.length+(vis.length===1?' pagamento':' pagamentos'), '<div style="display:flex;gap:8px;align-items:center">'+_fpSel('Mês','mesP',[['','Todos os meses']].concat(meses.map(function(m){ return [m,_fpMes(m)]; })),mes)+'<button class="btn bg" onclick="_pg107AtualizarTela()">Atualizar</button></div>');
+    var h=_fpTopo('Clique no colaborador para ver os pagamentos dele.', '<div style="display:flex;gap:8px;align-items:center">'+_fpSel('Mês','mesP',[['','Todos os meses']].concat(meses.map(function(m){ return [m,_fpMes(m)]; })),mes)+'<button class="btn bg" onclick="_pg107AtualizarTela()">Atualizar</button></div>');
     if (!vis.length) return h+_fpVazio('Nenhum pagamento com esse filtro.');
-    h+=_fpTab(['Data','Colaborador','Referente a','>Valor','Forma','Situação','Documentos'], vis.slice(0,_fp.lim).map(function(r){
+    // [v145] Um grupo por colaborador; abre um de cada vez
+    var gs={}; vis.forEach(function(r){ var k=String(r.refId||r.colaboradorNome||''), g=gs[k]||(gs[k]={ k:k, nome:(_colab(r.refId)||{}).nome||r.colaboradorNome||'Sem nome', l:[], tot:0, esp:0 });
+      g.l.push(r); if (r.statusAprovacao==='aguardando_aprovacao') g.esp++; if (r.statusAprovacao!=='recusado' && !_ehDesconto(r)) g.tot+=(+r.valor||0); });
+    var ks=Object.keys(gs).sort(function(a,b){ return gs[a].nome.localeCompare(gs[b].nome,'pt-BR'); });
+    return h+ks.map(function(k){ var g=gs[k], ab=_fp.quem===k || ks.length===1, u=g.l.find(function(r){ return !_ehDesconto(r); })||g.l[0];
+      return '<div style="border:1px solid '+(ab?'#c9b8ee':'var(--border)')+';border-radius:10px;margin-bottom:8px;overflow:hidden"><button aria-expanded="'+ab+'" onclick="_pg144(\'quem\',\''+(ab?'':_e(k))+'\')" style="width:100%;display:flex;align-items:center;gap:12px;flex-wrap:wrap;text-align:left;font:inherit;border:none;cursor:pointer;padding:12px 14px;background:'+(ab?'#f6f2fd':'#fff')+'">'+
+        '<span aria-hidden="true" style="color:#5b21b6;font-size:12px;width:12px">'+(ab?'▼':'▶')+'</span><span style="flex:1;min-width:130px"><span style="display:block;font-size:14px;font-weight:700;color:var(--text)">'+_e(g.nome)+'</span><span style="font-size:12px;color:var(--text2)">'+g.l.length+(g.l.length>1?' lançamentos':' lançamento')+' · último pagamento em '+fD(_fpData(u))+'</span></span>'+
+        (g.esp?'<span style="font-size:12px;font-weight:700;color:#8a6a10">'+g.esp+' sem baixa</span>':'')+
+        '<span style="text-align:right"><span style="display:block;font-size:11px;color:var(--text3)">Total pago</span><span style="font-size:15px;font-weight:800;color:var(--text)">'+fM(g.tot)+'</span></span></button>'+(ab?'<div style="padding:4px 14px 14px">'+_fpHistDe(g)+'</div>':'')+'</div>'; }).join('');
+  }
+  function _fpHistDe(g){
+    var pode=_pode(), c=_colab(g.k), esp=function(r){ return r.statusAprovacao==='aguardando_aprovacao'?0:1; }, l=g.l.slice().sort(function(a,b){ return esp(a)-esp(b); });
+    return (pode && c?'<div style="text-align:right;padding:8px 0"><button class="btn bg bxs" onclick="_pg143Ficha(\''+_e(g.k)+'\')">Ver ficha e relatório</button></div>':'')+
+      _fpTab(['Data','Referente a','>Valor','Forma','Situação','Documentos'], l.slice(0,_fp.lim).map(function(r){
       var ref=String(r.descricao||'').replace(/— (\d{4})-(\d{2})(?!-)/,'— $2/$1')+(r.pixTxid && _ehAdm() ? ' · Código do Pix: '+r.pixTxid : '');
-      return '<tr><td style="white-space:nowrap">'+fD(_fpData(r))+'</td><td style="font-weight:700">'+(pode && _colab(r.refId)?_nomeLink(r.refId,r.colaboradorNome||''):_e(r.colaboradorNome||''))+'</td><td title="'+_e(ref)+'"><div style="max-width:260px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+_e(ref)+'</div></td>'+_fpD(fM(r.valor),1)+'<td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">'+
-        (r.statusAprovacao==='aguardando_aprovacao' && pode ? '<div style="display:flex;gap:4px;flex-wrap:wrap">'+(_ehAdm()?'<button class="btn bs bxs" onclick="_pg143Baixa(\''+_e(r.id)+'\')">✓ Dar baixa</button>':'')+'<button class="btn bg bxs" onclick="_pg107Link(\''+_e(r.id)+'\')">Pedir confirmação</button></div>'
-          : (r.baixaAdm && !r.assinado ? '' : (r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : (_ehAdm()?'':'—')))+_cpHtml(r).replace(';margin-top:4px','')+'</div></td></tr>'; }));
-    return h+(vis.length>_fp.lim?'<div style="text-align:center;padding-top:12px"><button class="btn bg" onclick="_pg144(\'lim\','+(_fp.lim+20)+')">Mostrar mais '+Math.min(20,vis.length-_fp.lim)+' de '+(vis.length-_fp.lim)+'</button></div>':'');
+      return '<tr><td style="white-space:nowrap">'+fD(_fpData(r))+'</td><td><div style="min-width:180px;max-width:420px;overflow-wrap:anywhere">'+_e(ref)+'</div></td>'+_fpD(fM(r.valor),1)+'<td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">'+
+        (r.statusAprovacao==='aguardando_aprovacao' && pode ? (_ehAdm()?'<button class="btn bs bxs" onclick="_pg143Baixa(\''+_e(r.id)+'\')">✓ Dar baixa</button>':'')+'<button class="btn bg bxs" onclick="_pg107Link(\''+_e(r.id)+'\')">Pedir confirmação</button>'
+          : (r.baixaAdm && !r.assinado ? '' : (r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : (_ehAdm()?'':'—')))+_cpHtml(r).replace(';margin-top:4px','')+'</div></td></tr>'; }))+
+      (l.length>_fp.lim?'<div style="text-align:center;padding-top:12px"><button class="btn bg" onclick="_pg144(\'lim\','+(_fp.lim+20)+')">Mostrar mais '+Math.min(20,l.length-_fp.lim)+' de '+(l.length-_fp.lim)+'</button></div>':'');
   }
   function _fpCorpo(){ return ({ pagar:_fpPagar, equipe:_fpEqp, horas:_fpHoras, hist:_fpHist }[_fp.aba]||_fpPagar)(); }
   function _folhaHtml(){
@@ -28721,7 +28733,7 @@ function runFinancialTests() {
   window._pg109Recibo = _pg109Recibo;
   window._pg109ReciboHtml = _reciboHtml;
   console.log('🔒 [INTEGRIDADE v107] Pagamento de colaborador com horas + VT/VA, origem do pagamento e confirmação por link no celular ativo');
-  console.log('🔒 [INTEGRIDADE v144] Folha em abas (Falta pagar, Equipe, Horas do mês, Histórico) e baixa pela administração sem link');
+  console.log('🔒 [INTEGRIDADE v145] Folha em abas, histórico por colaborador (Falta pagar, Equipe, Horas do mês, Histórico) e baixa pela administração sem link');
   console.log('🔒 [INTEGRIDADE v108] Saldo a pagar por colaborador (pagamento parcial deixa saldo; passa de um mês para o outro) ativo');
   console.log('🔒 [INTEGRIDADE v110] Folha: quem já foi pago não mostra o botão Pagar na tabela de previsão — ativo');
   console.log('🔒 [INTEGRIDADE v109] Forma de pagamento (colaborador não vê o banco) + recibo no padrão da papelaria com impressão ativo');

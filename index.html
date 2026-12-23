@@ -28322,9 +28322,6 @@ function runFinancialTests() {
   }
   window._pg139Anexar=_pg139Anexar; window._pg139Ver=_pg139Ver; window._pg139Remover=_pg139Remover; window._pg139Enviar=_pg139Enviar; window._pg139Carregar=_pg139Carregar;
 
-  // [v138] Histórico permanente: todos os meses (antes só o mês atual), filtro por colaborador, descrição e código do Pix
-  var _hxColab = '';
-  window._pg138Filtro = function(v){ _hxColab = String(v||''); try { renderPage(); } catch(e){} };
   function _situacao(r){
     if (r.categoria==='colaborador_informativo') return '<span style="color:var(--text2);font-weight:700">'+_e(r.situacaoTexto||'Registro')+'</span>';
     if (r.statusAprovacao==='aguardando_aprovacao') return '<span style="color:#b8962e;font-weight:700">Aguardando confirmação</span>';
@@ -28333,29 +28330,6 @@ function runFinancialTests() {
     if (r.statusAprovacao==='aprovado' || r.assinado) return '<span style="color:var(--success);font-weight:700">Confirmado</span><div style="font-size:10px;color:var(--text3)">'+_e(_dh(r.assinaturaDataHora))+(r.canalAssinatura==='link_celular'?' · pelo celular':' · com PIN no ERP')+'</div>';
     return '—';
   }
-  function _listaHtml(){
-    var todos = (DB.recibos||[]).filter(function(r){
-      var info = r.categoria==='colaborador_informativo';
-      if (!info && (r.categoria!=='colaborador' || !r.statusAprovacao)) return false;
-      try { if (typeof rlsCanAccess==='function' && !rlsCanAccess(r.unidadeId)) return false; } catch(e){}
-      return info || r.statusAprovacao==='aguardando_aprovacao' || String(r.solicitadoEm||r.data||'').slice(0,7)>=INICIO;
-    }).sort(function(a,b){ return String(b.solicitadoEm||'').localeCompare(String(a.solicitadoEm||'')); });
-    var pode = _pode();
-    var nomes = {}; todos.forEach(function(r){ nomes[String(r.refId)] = r.colaboradorNome || (_colab(r.refId)||{}).nome || ''; });
-    if (_hxColab && !nomes.hasOwnProperty(_hxColab)) _hxColab = '';
-    var vis = todos.filter(function(r){ return !_hxColab || String(r.refId)===_hxColab; });
-    var h = '<div class="card" style="margin-top:14px"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Histórico de pagamentos</span><span style="display:flex;gap:8px;align-items:center"><select aria-label="Filtrar por colaborador" onchange="_pg138Filtro(this.value)" style="width:auto"><option value="">Todos</option>'+
-      Object.keys(nomes).sort(function(a,b){ return nomes[a].localeCompare(nomes[b]); }).map(function(k){ return '<option value="'+_e(k)+'"'+(k===_hxColab?' selected':'')+'>'+_e(nomes[k])+'</option>'; }).join('')+'</select><button class="btn bg bxs" onclick="_pg107AtualizarTela()">Atualizar</button></span></div>';
-    if (!vis.length) return h+'<div class="empty"><div>Nenhum pagamento lançado.</div></div></div>';
-    h += '<div class="tw"><table><thead><tr><th>Data</th><th>Colaborador</th><th>Valor</th><th>Pago por</th><th>Situação</th><th>Ação</th></tr></thead><tbody>'+
-      vis.map(function(r){
-        return '<tr><td>'+_e(_dh(r.solicitadoEm||r.dataHora))+'</td><td>'+(pode && _colab(r.refId)?_nomeLink(r.refId,r.colaboradorNome||''):_e(r.colaboradorNome||''))+'<div style="font-size:10px;color:var(--text3);max-width:320px">'+_e(String(r.descricao||'').replace(/— (\d{4})-(\d{2})(?!-)/,'— $2/$1'))+(r.pixTxid && _ehAdm() ? '<br>Código do Pix: '+_e(r.pixTxid) : '')+'</div></td><td style="font-weight:700">'+fM(r.valor)+'</td><td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td>'+
-          (r.statusAprovacao==='aguardando_aprovacao' && pode ? '<div style="display:flex;gap:4px;flex-wrap:wrap">'+(_ehAdm()?'<button class="btn bs bxs" onclick="_pg143Baixa(\''+_e(r.id)+'\')">✓ Dar baixa</button>':'')+'<button class="btn bg bxs" onclick="_pg107Link(\''+_e(r.id)+'\')">Pedir confirmação</button></div>'
-            : (r.baixaAdm && !r.assinado ? '' : (r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : (_ehAdm()?'':'—')))+_cpHtml(r)+'</td></tr>';
-      }).join('')+'</tbody></table></div></div>';
-    return h;
-  }
-
   // [v143 — 22/12/2026] Baixa pela administração, sem link. Não vira assinatura do colaborador: fica registrado quem deu baixa e quando.
   async function _pg143Baixa(recId){
     var rec = _rec(recId);
@@ -28433,41 +28407,101 @@ function runFinancialTests() {
     w.document.close(); setTimeout(function(){ try { w.focus(); w.print(); } catch(e){} }, 400);
   }
   window._pg143Ficha=_pg143Ficha; window._pg143Imprimir=_pg143Imprimir;
-  // [v143] Uma lista só, com quem falta pagar. As tabelas antigas ficam recolhidas em "Ver a conta completa", sem botão.
-  function _aPagarHtml(){
-    var colabs = (typeof rlsColaboradores==='function' ? rlsColaboradores() : (DB.colaboradores||[])).filter(function(c){ return c.ativo; });
-    var pode = _pode(), l = colabs.map(function(c){ return { c:c, s:_saldo(c) }; });
-    var falta = l.filter(function(x){ return x.s.saldo>=1; }).sort(function(a,b){ return b.s.saldo-a.s.saldo; }), cent = l.filter(function(x){ return x.s.saldo>0.004 && x.s.saldo<1; });
-    var emDia = l.filter(function(x){ return x.s.saldo<1 && (x.s.devido>0 || x.s.pago>0); }), tot = falta.reduce(function(t,x){ return t+x.s.saldo; },0);
-    var h = '<div class="card"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Falta pagar <span style="font-size:11px;font-weight:400;color:var(--text2)">· clique no nome para ver a ficha e o relatório</span></span><span style="font-size:20px;font-weight:800;color:var(--success)">'+fM(tot)+'</span></div>';
-    h += falta.length ? falta.map(function(x){ var s=x.s;
-      var de = (typeof rlsPontos==='function' ? rlsPontos() : (DB.pontos||[])).filter(function(p){ return p.saida && p.data && String(p.colaboradorId)===String(x.c.id) && String(p.data).slice(0,7)>=INICIO && !(s.fechadoAte && p.data<=s.fechadoAte); }).map(function(p){ return p.data; }).sort();
-      return '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--border)"><div style="flex:1;min-width:180px"><div style="font-size:15px;font-weight:700">'+(pode?_nomeLink(x.c.id,x.c.nome):_e(x.c.nome))+'</div><div style="font-size:12px;color:var(--text2)">'+
-        (de.length ? s.dias+(s.dias>1?' dias':' dia')+' de trabalho, de '+fD(de[0])+' a '+fD(de[de.length-1])+', '+String(s.hrs.toFixed(1)).replace('.',',')+'h' : '')+'</div>'+
-        ((s.pago+s.aguard)>0 ? '<div style="font-size:12px;color:var(--text2)">'+fM(s.devido)+' menos '+fM(s.pago+s.aguard)+' já pagos</div>' : '')+'</div>'+
-        '<div style="font-size:18px;font-weight:800">'+fM(s.saldo)+'</div>'+(pode ? '<button class="btn bs" onclick="_pg107Abrir(\''+_e(x.c.id)+'\')">💵 Pagar</button>' : '')+'</div>'; }).join('')
-      : '<div class="empty"><div>Ninguém para pagar agora.</div></div>';
-    if (emDia.length) h += '<div style="font-size:12px;color:var(--text2);padding-top:10px;border-top:1px solid var(--border)">✓ Em dia: '+emDia.map(function(x){ return (pode?_nomeLink(x.c.id,x.c.nome):_e(x.c.nome))+(cent.indexOf(x)>=0?' ('+fM(x.s.saldo)+' fica para o próximo pagamento)':'')+(x.s.saldo<-0.004?' ('+fM(-x.s.saldo)+' pago a mais, desconta no próximo)':''); }).join(', ')+'</div>';
-    return h+'</div>';
+  // [v144 — 22/12/2026] Folha em abas, para equipe grande: Falta pagar, Equipe, Horas do mês e Histórico.
+  // Busca e loja valem para as quatro abas. Só organiza a tela: as contas são as mesmas (_saldo, _diasDe, _devidoAte).
+  var _fp = { aba:'pagar', busca:'', loja:'', mesH:'', mesP:'', lim:20 };
+  function _semAcento(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
+  function _fpLoja(id){ var u=(DB.unidades||[]).find(function(x){ return String(x.id)===String(id); }); return u ? u.nome : ''; }
+  function _fpPassa(nome, unidadeId){ return (!_fp.busca || _semAcento(nome).indexOf(_semAcento(_fp.busca))>=0) && (!_fp.loja || String(unidadeId)===_fp.loja); }
+  function _fpMes(m){ var n=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro']; return n[+String(m).slice(5,7)-1]+' de '+String(m).slice(0,4); }
+  // Quem saiu da equipe continua na lista enquanto houver valor a receber
+  function _fpEquipe(){
+    return (typeof rlsColaboradores==='function' ? rlsColaboradores() : (DB.colaboradores||[])).map(function(c){ return { c:c, s:_saldo(c) }; })
+      .filter(function(x){ return x.c.ativo || x.s.saldo>=1; }).sort(function(a,b){ return String(a.c.nome).localeCompare(String(b.c.nome),'pt-BR'); });
   }
-  function _semBotao(html){ return html.replace(/<th>Ação<\/th>/g,'').replace(/<td>(?:<button class="btn bs bxs"[^>]*>[^<]*<\/button>|—|<span style="color:(?:#b8962e|var\(--success\));font-weight:700">(?:Aguardando confirmação|✓ Pago)<\/span>)<\/td><\/tr>/g,'</tr>'); }
-
-  // [v108] Quadro "Saldo a pagar" (acumulado desde 11/2026)
-  function _saldoHtml(){
-    var colabs = (typeof rlsColaboradores==='function' ? rlsColaboradores() : (DB.colaboradores||[])).filter(function(c){ return c.ativo; });
-    var pode = _pode(), tot = 0;
-    var linhas = colabs.map(function(c){ return { c:c, s:_saldo(c) }; }).filter(function(x){ return x.s.devido>0 || x.s.pago>0 || x.s.aguard>0; });
-    linhas.forEach(function(x){ if (x.s.saldo>0) tot += x.s.saldo; });
-    var h = '<div class="card" style="margin-top:14px"><div class="ct" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Saldo a pagar</span><span style="font-weight:800;color:var(--success)">'+fM(tot)+'</span></div>';
-    if (!linhas.length) return h+'<div class="empty"><div>Nenhum valor devido até agora.</div></div></div>';
-    h += '<div class="tw"><table><thead><tr><th>Colaborador</th><th>Total devido (horas + VT/VA)</th><th>Já pago</th><th>Aguardando confirmação</th><th>Saldo</th><th>Ação</th></tr></thead><tbody>'+
-      linhas.map(function(x){ var s=x.s;
-        return '<tr><td>'+_e(x.c.nome)+'</td><td>'+fM(s.devido)+(s.fechadoAte?'<div style="font-size:10px;color:var(--text3)">só o que veio depois de '+fD(s.fechadoAte)+' (até essa data está quitado)</div>':'')+(s.anterior>0?'<div style="font-size:10px;color:var(--text3)">inclui '+fM(s.anterior)+' de atrasados até 22/11/2026</div>':'')+'</td><td>'+fM(s.pago)+'</td><td>'+(s.aguard>0?'<span style="color:#b8962e;font-weight:700">'+fM(s.aguard)+'</span>':fM(0))+'</td>'+
-          '<td style="font-weight:800;color:'+(s.saldo>0?'var(--success)':(s.saldo<0?'var(--danger)':'var(--text2)'))+'">'+(s.saldo<0?'− '+fM(-s.saldo)+' (pago a mais)':fM(s.saldo))+'</td>'+
-          '<td>'+(pode && s.saldo>0 ? '<button class="btn bs bxs" onclick="_pg107Abrir(\''+_e(x.c.id)+'\')">💵 Pagar</button>' : '—')+'</td></tr>';
-      }).join('')+'</tbody></table></div></div>';
-    return h;
+  function _fpData(r){ if (r.data) return String(r.data).slice(0,10); var d=_dh(r.solicitadoEm||r.dataHora).slice(0,10).split('/'); return d.length===3 ? d[2]+'-'+d[1]+'-'+d[0] : ''; }   // dia no horário daqui, não em UTC
+  function _fpPags(){
+    return (DB.recibos||[]).filter(function(r){
+      var info = r.categoria==='colaborador_informativo';
+      if (!info && (r.categoria!=='colaborador' || !r.statusAprovacao)) return false;
+      try { if (typeof rlsCanAccess==='function' && !rlsCanAccess(r.unidadeId)) return false; } catch(e){}
+      return info || r.statusAprovacao==='aguardando_aprovacao' || String(r.solicitadoEm||r.data||'').slice(0,7)>=INICIO;
+    }).sort(function(a,b){ return _fpData(b).localeCompare(_fpData(a)) || String(b.solicitadoEm||'').localeCompare(String(a.solicitadoEm||'')); });
   }
+  function _fpNome(c){ return '<div style="font-size:14px;font-weight:700;color:var(--text)">'+(_pode()?_nomeLink(c.id,c.nome):_e(c.nome))+(c.ativo?'':' <span style="font-size:11px;font-weight:400;color:var(--text3)">(saiu da equipe)</span>')+'</div>'; }
+  function _fpTab(cab, linhas, rodape){
+    return '<div class="tw"><table><thead><tr>'+cab.map(function(t){ var d=t.charAt(0)==='>'; return '<th'+(d?' style="text-align:right"':'')+'>'+(d?t.slice(1):t)+'</th>'; }).join('')+'</tr></thead><tbody>'+linhas.join('')+(rodape||'')+'</tbody></table></div>';
+  }
+  function _fpD(t, forte){ return '<td style="text-align:right;white-space:nowrap'+(forte?';font-size:14px;font-weight:800;color:var(--text)':'')+'">'+t+'</td>'; }
+  function _fpVazio(t){ return '<div class="empty"><div>'+t+'</div></div>'; }
+  function _fpTopo(t, dir){ return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><div style="font-size:13px;color:var(--text2)">'+t+'</div>'+(dir||'')+'</div>'; }
+  function _fpSel(rot, campo, ops, val){ return '<select aria-label="'+rot+'" style="width:auto" onchange="_pg144(\''+campo+'\',this.value)">'+ops.map(function(o){ return '<option value="'+_e(o[0])+'"'+(o[0]===val?' selected':'')+'>'+_e(o[1])+'</option>'; }).join('')+'</select>'; }
+  function _fpPagar(){
+    var pode=_pode(), l=_fpEquipe().filter(function(x){ return x.s.saldo>=1 && _fpPassa(x.c.nome,x.c.unidadeId); }).sort(function(a,b){ return b.s.saldo-a.s.saldo; });
+    if (!l.length) return _fpVazio(_fp.busca||_fp.loja ? 'Ninguém para pagar com esse filtro.' : '✓ Todos pagos. Ninguém para pagar agora.');
+    var tot=l.reduce(function(t,x){ return t+x.s.saldo; },0);
+    return _fpTopo(l.length+(l.length>1?' colaboradores':' colaborador')+' para pagar', '<div style="font-size:22px;font-weight:800;color:var(--success)">'+fM(tot)+'</div>')+
+      '<div class="fpc">'+_fpTab(['Colaborador','Período','>Dias','>Horas','>Falta pagar'].concat(pode?['']:[]), l.map(function(x){ var s=x.s, f=_fechColab(x.c.id), ds=_diasDe(x.c, f?f.fechadoAte:'', '');
+        var ja=s.pago+s.aguard, sub=(s.anterior>0?'inclui '+fM(s.anterior)+' de atrasados':'')+(ja>0?(s.anterior>0?' · ':'')+'já pago '+fM(ja):'');
+        return '<tr><td>'+_fpNome(x.c)+(sub?'<div style="font-size:11px;color:var(--text3)">'+sub+'</div>':'')+'</td><td style="white-space:nowrap">'+(ds.length?_dc(ds[0].data)+' a '+_dc(ds[ds.length-1].data):'—')+'</td>'+_fpD(s.dias)+_fpD(_hm(s.hrs*3600000))+_fpD(fM(s.saldo),1)+
+          (pode?'<td style="text-align:right"><button class="btn bs" onclick="_pg107Abrir(\''+_e(x.c.id)+'\')">💵 Pagar</button></td>':'')+'</tr>'; }))+'</div>';
+  }
+  function _fpEqp(){
+    var tds=_fpEquipe().filter(function(x){ return _fpPassa(x.c.nome,x.c.unidadeId); }), tem=function(x){ return x.c.valorHora>0 || x.s.devido>0 || x.s.pago>0; };
+    var l=tds.filter(tem), sem=tds.filter(function(x){ return !tem(x); }), pags=_fpPags();
+    if (!l.length && !sem.length) return _fpVazio('Nenhum colaborador com esse filtro.');
+    return _fpTopo('Clique no nome para ver dias, pagamentos, atrasados e imprimir o relatório.')+
+      (l.length?_fpTab(['Colaborador','Loja','>Valor da hora','Último pagamento','Situação'], l.map(function(x){ var s=x.s;
+        var u=pags.find(function(r){ return String(r.refId)===String(x.c.id) && r.categoria==='colaborador' && r.statusAprovacao!=='recusado' && !_ehDesconto(r); });
+        var sit = s.saldo>=1 ? '<span style="font-weight:700;color:#8a6a10">Falta pagar '+fM(s.saldo)+'</span>' : '<span style="font-weight:700;color:var(--success)">✓ Em dia</span>'+(s.saldo>0.004?'<div style="font-size:11px;color:var(--text3)">'+fM(s.saldo)+' fica para o próximo</div>':'')+(s.saldo<-0.004?'<div style="font-size:11px;color:var(--text3)">'+fM(-s.saldo)+' a mais, desconta no próximo</div>':'');
+        return '<tr><td>'+_fpNome(x.c)+'</td><td>'+_e(_fpLoja(x.c.unidadeId))+'</td>'+_fpD(fM(x.c.valorHora||0))+'<td style="white-space:nowrap">'+(u?fD(_fpData(u))+' · '+fM(u.valor):'—')+'</td><td>'+sit+'</td></tr>'; })):'')+
+      (sem.length?'<div style="font-size:12px;color:var(--text3);padding-top:10px">Sem valor da hora no cadastro: '+sem.map(function(x){ return _e(x.c.nome); }).join(', ')+'.</div>':'');
+  }
+  function _fpHoras(){
+    var hj=hoje().slice(0,7), meses=[]; for (var m=hj; m>=INICIO; ) { meses.push([m,_fpMes(m)]); var a=+m.slice(0,4), n=+m.slice(5,7)-1; if (!n) { n=12; a--; } m=a+'-'+('0'+n).slice(-2); }
+    var mes=meses.some(function(x){ return x[0]===_fp.mesH; })?_fp.mesH:hj, T={d:0,ms:0,h:0,b:0};
+    var l=(typeof rlsColaboradores==='function' ? rlsColaboradores() : (DB.colaboradores||[])).filter(function(c){ return _fpPassa(c.nome,c.unidadeId); }).map(function(c){
+      var ds=_diasDe(c,'','').filter(function(d){ return d.data.slice(0,7)===mes; }), ms=ds.reduce(function(t,d){ return t+d.ms; },0);
+      return { c:c, d:ds.length, ms:ms, h:+(ms/3600000*(+c.valorHora||0)).toFixed(2), b:+ds.reduce(function(t,d){ return t+d.vb; },0).toFixed(2) }; })
+      .filter(function(x){ return x.d; }).sort(function(a,b){ return String(a.c.nome).localeCompare(String(b.c.nome),'pt-BR'); });
+    l.forEach(function(x){ T.d+=x.d; T.ms+=x.ms; T.h+=x.h; T.b+=x.b; });
+    return _fpTopo('Tudo o que foi trabalhado no mês, já pago ou não.', _fpSel('Mês','mesH',meses,mes))+
+      (l.length?_fpTab(['Colaborador','>Dias','>Horas','>Valor das horas','>Transporte e refeição','>Total'], l.map(function(x){ return '<tr><td>'+_fpNome(x.c)+'</td>'+_fpD(x.d)+_fpD(_hm(x.ms))+_fpD(fM(x.h))+_fpD(fM(x.b))+_fpD(fM(x.h+x.b),1)+'</tr>'; }),
+        l.length>1?'<tr style="background:#f8f8fc"><td style="font-weight:800;color:var(--text)">Total</td>'+_fpD(T.d,1)+_fpD(_hm(T.ms),1)+_fpD(fM(T.h),1)+_fpD(fM(T.b),1)+_fpD(fM(T.h+T.b),1)+'</tr>':''):_fpVazio('Nenhum turno fechado em '+_fpMes(mes)+'.'));
+  }
+  function _fpHist(){
+    var pode=_pode(), todos=_fpPags(), ms={}; todos.forEach(function(r){ ms[_fpData(r).slice(0,7)]=1; });
+    var meses=Object.keys(ms).filter(function(m){ return /^\d{4}-\d{2}$/.test(m); }).sort().reverse(), mes=ms[_fp.mesP]?_fp.mesP:'';
+    var vis=todos.filter(function(r){ var c=_colab(r.refId)||{}; return _fpPassa(c.nome||r.colaboradorNome, c.unidadeId||r.unidadeId) && (!mes || _fpData(r).slice(0,7)===mes); });
+    var esp=function(r){ return r.statusAprovacao==='aguardando_aprovacao'?0:1; }; vis.sort(function(a,b){ return esp(a)-esp(b); });
+    var h=_fpTopo(vis.length+(vis.length===1?' pagamento':' pagamentos'), '<div style="display:flex;gap:8px;align-items:center">'+_fpSel('Mês','mesP',[['','Todos os meses']].concat(meses.map(function(m){ return [m,_fpMes(m)]; })),mes)+'<button class="btn bg" onclick="_pg107AtualizarTela()">Atualizar</button></div>');
+    if (!vis.length) return h+_fpVazio('Nenhum pagamento com esse filtro.');
+    h+=_fpTab(['Data','Colaborador','Referente a','>Valor','Forma','Situação','Documentos'], vis.slice(0,_fp.lim).map(function(r){
+      var ref=String(r.descricao||'').replace(/— (\d{4})-(\d{2})(?!-)/,'— $2/$1')+(r.pixTxid && _ehAdm() ? ' · Código do Pix: '+r.pixTxid : '');
+      return '<tr><td style="white-space:nowrap">'+fD(_fpData(r))+'</td><td style="font-weight:700">'+(pode && _colab(r.refId)?_nomeLink(r.refId,r.colaboradorNome||''):_e(r.colaboradorNome||''))+'</td><td title="'+_e(ref)+'"><div style="max-width:260px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+_e(ref)+'</div></td>'+_fpD(fM(r.valor),1)+'<td>'+_e(_pagoPor(r,_ehAdm()))+'</td><td>'+_situacao(r)+'</td><td><div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">'+
+        (r.statusAprovacao==='aguardando_aprovacao' && pode ? '<div style="display:flex;gap:4px;flex-wrap:wrap">'+(_ehAdm()?'<button class="btn bs bxs" onclick="_pg143Baixa(\''+_e(r.id)+'\')">✓ Dar baixa</button>':'')+'<button class="btn bg bxs" onclick="_pg107Link(\''+_e(r.id)+'\')">Pedir confirmação</button></div>'
+          : (r.baixaAdm && !r.assinado ? '' : (r.statusAprovacao==='aprovado' || r.assinado) && pode ? '<button class="btn bg bxs" onclick="_pg109Recibo(\''+_e(r.id)+'\')">🖨️ Recibo</button>' : (_ehAdm()?'':'—')))+_cpHtml(r).replace(';margin-top:4px','')+'</div></td></tr>'; }));
+    return h+(vis.length>_fp.lim?'<div style="text-align:center;padding-top:12px"><button class="btn bg" onclick="_pg144(\'lim\','+(_fp.lim+20)+')">Mostrar mais '+Math.min(20,vis.length-_fp.lim)+' de '+(vis.length-_fp.lim)+'</button></div>':'');
+  }
+  function _fpCorpo(){ return ({ pagar:_fpPagar, equipe:_fpEqp, horas:_fpHoras, hist:_fpHist }[_fp.aba]||_fpPagar)(); }
+  function _folhaHtml(){
+    var eq=_fpEquipe(), nP=eq.filter(function(x){ return x.s.saldo>=1; }).length, nA=_fpPags().filter(function(r){ return r.statusAprovacao==='aguardando_aprovacao'; }).length;
+    var bola=function(n,t){ return n?' <span title="'+t+'" style="display:inline-block;min-width:18px;padding:1px 5px;border-radius:9px;background:#5b21b6;color:#fff;font-size:11px;text-align:center">'+n+'</span>':''; };
+    var lojas={}; eq.forEach(function(x){ if (x.c.unidadeId && _fpLoja(x.c.unidadeId)) lojas[String(x.c.unidadeId)]=_fpLoja(x.c.unidadeId); });
+    var kl=Object.keys(lojas); if (_fp.loja && !lojas[_fp.loja]) _fp.loja='';
+    var h='<div class="card"><div role="tablist" style="display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:14px">'+
+      [['pagar','Falta pagar'+bola(nP,'colaboradores para pagar')],['equipe','Equipe'],['horas','Horas do mês'],['hist','Histórico'+bola(nA,'pagamentos sem baixa')]].map(function(t){ var on=_fp.aba===t[0];
+        return '<button role="tab" aria-selected="'+on+'" onclick="_pg144(\'aba\',\''+t[0]+'\')" style="background:none;border:none;border-bottom:3px solid '+(on?'#5b21b6':'transparent')+';padding:10px 14px;font:inherit;font-size:14px;font-weight:'+(on?800:600)+';color:'+(on?'#5b21b6':'var(--text2)')+';cursor:pointer;white-space:nowrap">'+t[1]+'</button>'; }).join('')+'</div>';
+    if (eq.length>5 || kl.length>1 || _fp.busca) h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><input type="search" id="fpBusca" aria-label="Buscar colaborador" placeholder="Buscar colaborador" value="'+_e(_fp.busca)+'" oninput="_pg144(\'busca\',this.value)" style="max-width:280px">'+
+      (kl.length>1?_fpSel('Loja','loja',[['','Todas as lojas']].concat(kl.map(function(k){ return [k,lojas[k]]; })),_fp.loja):'')+'</div>';
+    return '<style>@media(max-width:600px){.fpc th:nth-child(n+2):nth-child(-n+4),.fpc td:nth-child(n+2):nth-child(-n+4){display:none}}</style>'+h+'<div id="fpCorpo">'+_fpCorpo()+'</div></div>';
+  }
+  window._pg144 = function(campo, v){
+    if (!Object.prototype.hasOwnProperty.call(_fp,campo)) return;
+    _fp[campo] = campo==='lim' ? (+v||20) : String(v==null?'':v); if (campo!=='lim') _fp.lim=20;
+    var corpo=document.getElementById('fpCorpo');
+    if (campo==='aba' || !corpo) { try { renderPage(); } catch(e){} } else corpo.innerHTML=_fpCorpo();   // a busca não perde o cursor
+  };
 
   // [v140 — 22/12/2026] Recibo detalhado: dias trabalhados, conta do saldo, descontos e cada forma de pagamento.
   // Só leitura: os números vêm do Controle de Acesso e dos pagamentos já lançados. O texto assinado não muda.
@@ -28612,7 +28646,7 @@ function runFinancialTests() {
         if (typeof html === 'string') {
           html = _pg110Acao(html);   // [v110] quem já foi pago (saldo zerado) não mostra o botão Pagar na tabela de cima
           html = html.replace(/onclick="_pagarColaborador\('([^'"\\<>]+)',[^)"]*\)"/g, 'onclick="_pg107Abrir(\'$1\')"');
-          html = _aPagarHtml() + '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:var(--text2)">Ver a conta completa (horas, transporte e pagamentos)</summary><div style="margin-top:10px">' + _semBotao(html + _saldoHtml()) + '</div></details>' + _listaHtml();   // [v143]
+          html = _folhaHtml();   // [v144]
           if (_ehAdm() && Date.now()-_cpsEm > 30000) { _cpsEm = Date.now(); _pg139Carregar().then(function(m){ if (m) { try { renderPage(); } catch(e){} } }).catch(function(){}); }   // [v139]
           // Busca novidades da nuvem (no máximo 1 vez a cada 30 s) e redesenha se algo mudou
           if (Date.now()-_ultimaAtualizacao > 30000) {
@@ -28687,7 +28721,7 @@ function runFinancialTests() {
   window._pg109Recibo = _pg109Recibo;
   window._pg109ReciboHtml = _reciboHtml;
   console.log('🔒 [INTEGRIDADE v107] Pagamento de colaborador com horas + VT/VA, origem do pagamento e confirmação por link no celular ativo');
-  console.log('🔒 [INTEGRIDADE v143] Folha com uma lista só do que falta pagar e baixa pela administração sem link');
+  console.log('🔒 [INTEGRIDADE v144] Folha em abas (Falta pagar, Equipe, Horas do mês, Histórico) e baixa pela administração sem link');
   console.log('🔒 [INTEGRIDADE v108] Saldo a pagar por colaborador (pagamento parcial deixa saldo; passa de um mês para o outro) ativo');
   console.log('🔒 [INTEGRIDADE v110] Folha: quem já foi pago não mostra o botão Pagar na tabela de previsão — ativo');
   console.log('🔒 [INTEGRIDADE v109] Forma de pagamento (colaborador não vê o banco) + recibo no padrão da papelaria com impressão ativo');

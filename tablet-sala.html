@@ -172,7 +172,8 @@ var $=function(i){return document.getElementById(i)};
 if(typeof CONFIG==="undefined"||!CONFIG.SUPABASE_URL||CONFIG.SUPABASE_URL.indexOf("COLE_AQUI")===0){document.body.innerHTML='<div class="center"><b>Configuração ausente</b><p class="mute">Algo apagou a configuração desta página. Peça para publicar de novo.</p></div>';throw new Error("config ausente")}
 if(!window.supabase){document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08090b;color:#eef0f2;font-family:system-ui,sans-serif;text-align:center;padding:24px"><b style="font-size:24px">Sem conexão com a internet</b><p style="color:#8b939e">Tentando de novo em 10 segundos...</p></div>';(function tenta(){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';s.onload=function(){location.reload()};s.onerror=function(){s.remove();setTimeout(tenta,10000)};document.head.appendChild(s)})();throw new Error('biblioteca do servidor não carregou')}
 function fetchComTempo(u,o){o=o||{};var url=String((u&&u.url)||u);if(o.signal||typeof AbortController==='undefined'||url.indexOf('/storage/v1/')>-1)return fetch(u,o);var c=new AbortController(),t=setTimeout(function(){c.abort()},12000);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(function(){clearTimeout(t)})}
-var VERSAO_ARQ='t38';
+var VERSAO_ARQ='t39';
+// t39: rede ruim — a dica tem caminho próprio (não espera o resto da tela carregar): nova tentativa a cada 4 s sem depender da anterior. A voz da ÚLTIMA dica toca mesmo se a dica chegar com mais de 30 s de atraso (menos no último minuto).
 // t38: enquanto um vídeo toca, NENHUM outro som toca na sala (ambiente, efeitos, sons de vitória/derrota). Efeitos que tocavam param; os que chegam durante o vídeo são descartados; só o ambiente volta depois, e só se o jogo continuar. O mesmo vídeo disparado duas vezes seguidas não repete.
 // t37: a tela de resultado só começa a contar depois que o vídeo final termina (20 s) e então passa sozinha para a avaliação.
 // t36: vídeos ocupam a tela inteira do tablet (sem faixas pretas).
@@ -428,20 +429,35 @@ function mostrarVideo(url){if(!url)return;if(!somAtivo){FILA.push({video:url,t:D
   var pr=v.play();if(pr&&pr.catch)pr.catch(function(){v.muted=true;v.play().catch(fecharVideo)})}
 // som/vídeo que a conexão ao vivo perdeu (Wi-Fi caiu): toca assim que o tablet perceber
 var SVISTOS={},T_BOOT=Date.now(),recSons=false;
-async function recuperarSons(sx){if(recSons)return;recSons=true;try{
-  var r=await sb.from('sons_disparados').select('id,arquivo,tipo,criado_em').eq('sessao_id',sx.id).order('criado_em');if(!r||r.error||!r.data)return;
-  var agora=Date.now()+off,ini=Date.parse(sx.criado_em||0),boot=T_BOOT+off;
-  r.data.forEach(function(x){if(!x.id||SVISTOS[x.id])return;SVISTOS[x.id]=1;var t=Date.parse(x.criado_em),idade=agora-t;
+// t39: o som da última dica é o primeiro som enviado até 20 s depois dela
+function somUltimaDica(linhas,dicas){var d=dicas&&dicas[0];if(!d)return null;var td=Date.parse(d.criado_em);
+  for(var i=0;i<linhas.length;i++){var x=linhas[i],dt=Date.parse(x.criado_em)-td;if(dt>=0&&dt<=20000&&x.tipo!=='video'&&!ehVoz(x.arquivo))return x.id}return null}
+function processarSons(linhas,sx,dicas){
+  if(ses&&ses.id===sx.id&&lib.length>((dicas||[]).length))dicas=lib;var td=dicas&&dicas[0]?Date.parse(dicas[0].criado_em):0;
+  var agora=Date.now()+off,ini=Date.parse(sx.criado_em||0),boot=T_BOOT+off,sd=somUltimaDica(linhas,dicas);
+  linhas.forEach(function(x){if(!x.id||SVISTOS[x.id])return;var t=Date.parse(x.criado_em),idade=agora-t;
+    // som atrasado de uma dica que ainda não chegou: espera a dica em vez de descartar
+    if(idade>=30000&&t>=boot-2000&&x.tipo!=='video'&&t>td+20000&&Math.abs(t-ini)>=15000)return;
+    SVISTOS[x.id]=1;
     if(t<boot-2000)return; // enviado antes do tablet abrir: quem cuida é a retomada normal (toque/abertura)
     if(x.tipo==='video'){if(idade<60000)mostrarVideo(x.arquivo);return}
     var inicio=Math.abs(t-ini)<15000;
-    if((inicio&&!ehVoz(x.arquivo))||idade<30000)tocar(x.arquivo)})
+    if((inicio&&!ehVoz(x.arquivo))||idade<30000||(x.id===sd&&ses&&ses.status==='em_jogo'&&rem()>65))tocar(x.arquivo)})
+}
+async function recuperarSons(sx,dicas){if(recSons)return;recSons=true;try{
+  var r=await sb.from('sons_disparados').select('id,arquivo,tipo,criado_em').eq('sessao_id',sx.id).order('criado_em');if(!r||r.error||!r.data)return;
+  processarSons(r.data,sx,dicas)
 }catch(e){}finally{recSons=false}}
-var confRap=false,_carregouUmaVez=false;
-async function conferirRapido(){if(confRap||!ses||ses.status!=='em_jogo'||!online)return;confRap=true;try{var sx=ses;
-  var r=await sb.from('dicas_liberadas').select('id').eq('sessao_id',sx.id).order('criado_em',{ascending:false}).limit(1);
-  if(r&&!r.error&&r.data&&r.data[0]&&(!lib[0]||lib[0].id!==r.data[0].id))load();
-  await recuperarSons(sx)}catch(e){}finally{confRap=false}}
+var RAPN=0,RAPINI=0,LIB_EM=0,_carregouUmaVez=false;
+// t39: até 3 tentativas ao mesmo tempo; se uma ficar presa, outra sai 4 s depois. Vale a primeira que responder.
+async function conferirRapido(){if(!ses||ses.status!=='em_jogo'||RAPN>=3||(RAPN&&Date.now()-RAPINI<4000))return;RAPN++;RAPINI=Date.now();try{var sx=ses;
+  var pd=sb.from('dicas_liberadas').select('*').eq('sessao_id',sx.id).order('criado_em',{ascending:false}).then(function(r){
+    if(r&&!r.error&&r.data&&ses&&ses.id===sx.id&&r.data.length>lib.length){lib=r.data;LIB_EM=Date.now();render();if(ovAberto==='dicas')abrirDicas();load()}
+    return r});
+  var ps=sb.from('sons_disparados').select('id,arquivo,tipo,criado_em').eq('sessao_id',sx.id).order('criado_em').then(function(r){
+    if(r&&!r.error&&r.data&&ses&&ses.id===sx.id)processarSons(r.data,sx,lib)});
+  await Promise.all([pd,ps])
+}catch(e){}finally{RAPN--}}
 function tocar(f,semReforco){if(!f)return;if(!somAtivo){FILA.push({som:f,t:Date.now()});return}try{var url=/^https?:\/\//.test(f)?f:'sons/'+encodeURIComponent(f),voz=ehVoz(f),a=new Audio();var reforco=voz&&!semReforco&&/^https?:\/\//.test(f)&&actx&&actx.state==='running';if(reforco)a.crossOrigin='anonymous';a.src=url;a._t=Date.now();if(voz){a._voz=1;VOZ_ON++}SONS.push(a);aplicarVolume();if(reforco)reforcarVoz(a);var durVideo=!voz&&!!VID;if(!voz)a.addEventListener('loadedmetadata',function(){try{if(!isFinite(a.duration)||a.duration>=120){a.loop=true;a._amb=1;if(durVideo){a._calado=1}atualizarAmbiente()}else if(durVideo){SONS=SONS.filter(function(x){return x!==a})}}catch(e){}});var fim=false;a.onended=a.onerror=function(ev){if(fim)return;fim=true;SONS=SONS.filter(function(x){return x!==a});if(voz)VOZ_ON=Math.max(0,VOZ_ON-1);if(reforco&&ev&&ev.type==='error'&&Date.now()-a._t<15000){tocar(f,true);return}atualizarAmbiente()};if(durVideo){a.preload='metadata';try{a.load()}catch(e){}return}var pr=a.play();if(pr&&pr.catch)pr.catch(function(){});atualizarAmbiente()}catch(e){}}
 // o som acompanha o jogo: pausa junto, volta junto e para quando o jogo é encerrado
 function pararSons(){fecharVideo();FILA=[];SONS.forEach(function(a){try{a.pause();a.currentTime=0}catch(e){}});SONS=[];VOZ_ON=0}
@@ -475,8 +491,9 @@ async function carregar(){
   var r=await sb.from('sessoes').select('*').eq('sala_id',sala.id).neq('status','encerrada').maybeSingle();if(r.error)return falha(r);
   var rt=await sb.from('sala_tutoriais').select('*').eq('sala_id',sala.id).order('ordem');
   var nlib=[],nbal=[];
+  var tl=Date.now();
   if(r.data){
-    var l=await sb.from('dicas_liberadas').select('*').eq('sessao_id',r.data.id).order('criado_em',{ascending:false});if(l.error)return falha();nlib=l.data||[];
+    tl=Date.now();var l=await sb.from('dicas_liberadas').select('*').eq('sessao_id',r.data.id).order('criado_em',{ascending:false});if(l.error)return falha();nlib=l.data||[];
     if(r.data.status!=='aguardando'&&r.data.baloes_ativos){var b=await sb.rpc('baloes_disponiveis');if(b.error)return falha();nbal=b.data||[];
       var falt=nbal.map(function(x){return x.dica_id}).filter(function(id){return !BINFO[id]});
       if(falt.length){var bi=await sb.rpc('balao_info',{p_ids:falt});(bi.data||[]).forEach(function(x){BINFO[x.dica_id]=x})}}
@@ -484,14 +501,14 @@ async function carregar(){
   if(!offOk){try{var tg=await sb.rpc('agora');if(tg.data){off=Date.parse(tg.data)-Date.now();offOk=true}}catch(e){}}
   var antes=ses,depois=r.data;
   if(antes&&antes.status!=='aguardando'&&!depois)FIM={r:rem()};else if(depois)FIM=null;
-  if(depois&&depois.status==='em_jogo')recuperarSons(depois);
+  if(depois&&depois.status==='em_jogo')recuperarSons(depois,nlib);
   verAvaliacao(antes,depois);
   if(antes&&(!depois||depois.status==='aguardando'))pararAmbiente();
   else if(antes&&depois&&depois.id!==antes.id)pararSons();
   else if(antes&&depois&&antes.status==='em_jogo'&&depois.status==='pausada')pausarSons();
   else if(antes&&depois&&antes.status==='pausada'&&depois.status==='em_jogo'){retomarSons();if(somAtivo&&!SONS.length)setTimeout(tocarPendentes,200)}
   var primeira=!_carregouUmaVez;_carregouUmaVez=true;if(primeira&&somAtivo&&depois&&depois.status==='em_jogo'&&!SONS.length)setTimeout(tocarPendentes,200);
-  if(rs.data)sala=rs.data;ses=r.data;aplicarVolume();if(!rt.error)tut=rt.data||[];lib=nlib;bal=nbal;
+  if(rs.data)sala=rs.data;ses=r.data;aplicarVolume();if(!rt.error)tut=rt.data||[];if(!(LIB_EM>=tl&&antes&&depois&&antes.id===depois.id&&lib.length>nlib.length))lib=nlib;bal=nbal;
   online=true;ultimoOk=Date.now();setConn();
   pintarRegrasInicio();
   var sndt=$('sndt');if(sndt)sndt.textContent=(ses&&ses.status!=='aguardando')?'Toque para continuar o jogo':'Toque para iniciar o jogo';

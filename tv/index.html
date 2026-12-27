@@ -84,6 +84,15 @@ button{font:inherit;cursor:pointer}
 .reservaTv .rpassos li{flex:1;background:var(--roxo);color:#fff;border-radius:clamp(8px,1.8cqw,22px);padding:2.2% 1.5%;font-weight:700;font-size:clamp(11px,2.7cqw,34px);line-height:1.2}
 .reservaTv .rpassos li small{display:block;color:var(--ouro);font-size:.8em;margin-bottom:.25em}
 .reservaTv .rpe{margin:0;color:var(--roxo);font-weight:700;font-size:clamp(11px,2.6cqw,32px)}
+.palco .vitrine .horarioTv{position:absolute;inset:0;background:var(--creme);opacity:0;transition:opacity .9s ease;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:12cqw 7cqw 36cqw;color:var(--roxo)}
+.palco .vitrine .horarioTv.on{opacity:1}
+.horarioTv .hlogo{width:40cqw;height:auto;display:block}
+.horarioTv h2{margin:0;font-weight:800;font-size:8.6cqw;line-height:1.08}
+.horarioTv .hdias{width:100%}
+.horarioTv .hdias+.hdias{border-top:.7cqw solid var(--ouro);padding-top:7cqw}
+.horarioTv .hdias p{margin:0;font-weight:600;font-size:6.2cqw;line-height:1.2;color:var(--texto)}
+.horarioTv .hdias strong{display:block;margin-top:1.5cqw;font-weight:800;font-size:15.5cqw;line-height:1;letter-spacing:-.03em;white-space:nowrap}
+.horarioTv .hdias strong span{font-weight:600;font-size:.5em;letter-spacing:0;vertical-align:.12em;margin:0 .15em}
 .palco .vitrine .painel{position:absolute;inset:0;background:#fff;overflow:hidden;opacity:0;transition:opacity .9s ease}
 .palco .vitrine .painel.on{opacity:1}
 .palco .vitrine .painel img{position:absolute;left:0;width:100%;display:block}
@@ -135,6 +144,12 @@ button{font:inherit;cursor:pointer}
       <div class="rqr" id="rqr" aria-label="Código QR que abre a reserva no celular"></div>
       <ol class="rpassos"><li><small>1</small>Aponte a câmera</li><li><small>2</small>Escolha sala e horário</li><li><small>3</small>Mostre o código no balcão</li></ol>
       <p class="rpe">Pagamento só no balcão</p>
+    </div>
+    <div class="horarioTv" id="horarioTv" data-nome="Horário de funcionamento">
+      <img class="hlogo" src="logo_exit.png" alt="Exit Games">
+      <h2>Horário de<br>funcionamento</h2>
+      <div class="hdias"><p>Segunda a sábado</p><strong>14h<span>às</span>22h</strong></div>
+      <div class="hdias"><p>Domingos e feriados</p><strong>13h<span>às</span>21h</strong></div>
     </div>
     <div class="filme" id="filme">
       <p id="filmeTit"></p>
@@ -262,8 +277,8 @@ button{font:inherit;cursor:pointer}
   function desenharQrReserva(){
     try{var q=qrcode(0,'M');q.addData(ENDERECO_RESERVA);q.make();$('rqr').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});}catch(e){}
   }
-  var TEMPO_BALCAO=10000,TEMPO_CARTAZ=25000,TEMPO_FILME=60000,TEMPO_PAINEL=14000,TEMPO_RESERVA=20000,vitrine=$('vitrine'),cartazes=vitrine.querySelectorAll('.cartazTv'),paineis=vitrine.querySelectorAll('.painel');
-  if(new URLSearchParams(location.search).get('rapido')){TEMPO_RESERVA=1500;TEMPO_BALCAO=1500;TEMPO_CARTAZ=1500;TEMPO_FILME=4000;TEMPO_PAINEL=1500;}
+  var TEMPO_BALCAO=10000,TEMPO_CARTAZ=25000,TEMPO_FILME=60000,TEMPO_PAINEL=14000,TEMPO_RESERVA=20000,TEMPO_HORARIO=15000,vitrine=$('vitrine'),cartazes=vitrine.querySelectorAll('.cartazTv'),paineis=vitrine.querySelectorAll('.painel');
+  if(new URLSearchParams(location.search).get('rapido')){TEMPO_RESERVA=1500;TEMPO_HORARIO=1500;TEMPO_BALCAO=1500;TEMPO_CARTAZ=1500;TEMPO_FILME=4000;TEMPO_PAINEL=1500;}
 
   /* ---------- sem atendimento: balcão e os cartazes, um por um ---------- */
   var vcf=$('vcf'),filme=$('filme');
@@ -289,12 +304,14 @@ button{font:inherit;cursor:pointer}
       {t:'filme',src:'bonus.mp4',nome:'Bônus',vol:0,cheio:true});
   });
   if(RESERVA_NO_AR){var NP=[];PROG.forEach(function(x){NP.push(x);if(x.t==='cartaz'&&(x.i===1||x.i===3))NP.push({t:'reserva'});});PROG=NP;}
+  var HP=[];PROG.forEach(function(x){HP.push(x);if(x.t==='cartaz'&&(x.i===0||x.i===2))HP.push({t:'horario'});});PROG=HP;
   var passo=0;
   function mostrarPasso(){
     var p=PROG[passo],noFilme=p.t==='filme';
     Array.prototype.forEach.call(cartazes,function(c,i){c.classList.toggle('on',p.t==='cartaz'&&i===p.i);});
     Array.prototype.forEach.call(paineis,function(c,i){c.classList.toggle('on',p.t==='painel'&&i===p.i);});
     $('reservaTv').classList.toggle('on',p.t==='reserva');
+    $('horarioTv').classList.toggle('on',p.t==='horario');
     filme.classList.toggle('on',noFilme);filme.classList.toggle('cheio',noFilme&&p.cheio);
     vitrine.classList.toggle('on',p.t!=='balcao');
     if(noFilme){
@@ -302,11 +319,11 @@ button{font:inherit;cursor:pointer}
       vcf.muted=false;vcf.volume=p.vol;
       var pl=vcf.play();if(pl&&pl.catch)pl.catch(function(){vcf.muted=true;var q=vcf.play();if(q&&q.catch)q.catch(function(){});});
     }else{vcf.pause();}
-    if(estado==='balcao')etapa.textContent=p.t==='balcao'?'Balcão vazio, esperando o cliente':noFilme?'Sem atendimento: vídeo '+p.nome:p.t==='painel'?'Sem atendimento: '+paineis[p.i].getAttribute('data-nome'):p.t==='reserva'?'Sem atendimento: reserve pelo celular':'Sem atendimento: cartaz '+cartazes[p.i].getAttribute('data-nome');
+    if(estado==='balcao')etapa.textContent=p.t==='balcao'?'Balcão vazio, esperando o cliente':noFilme?'Sem atendimento: vídeo '+p.nome:p.t==='painel'?'Sem atendimento: '+paineis[p.i].getAttribute('data-nome'):p.t==='reserva'?'Sem atendimento: reserve pelo celular':p.t==='horario'?'Sem atendimento: horário de funcionamento':'Sem atendimento: cartaz '+cartazes[p.i].getAttribute('data-nome');
   }
   /* quando um atendimento começa a vitrine some; o programa continua de onde parou na volta ao balcão */
   var retomar=0;
-  function pararVitrine(){clearTimeout(relogioVitrine);clearTimeout(relT);if(rel)rel.className='relogio';vcf.pause();Array.prototype.forEach.call(cartazes,function(c){c.classList.remove('on');});Array.prototype.forEach.call(paineis,function(c){c.classList.remove('on');});$('reservaTv').classList.remove('on');filme.classList.remove('on');vitrine.classList.remove('on');
+  function pararVitrine(){clearTimeout(relogioVitrine);clearTimeout(relT);if(rel)rel.className='relogio';vcf.pause();Array.prototype.forEach.call(cartazes,function(c){c.classList.remove('on');});Array.prototype.forEach.call(paineis,function(c){c.classList.remove('on');});$('reservaTv').classList.remove('on');$('horarioTv').classList.remove('on');filme.classList.remove('on');vitrine.classList.remove('on');
     while(PROG[retomar].t!=='balcao')retomar=(retomar+1)%PROG.length;passo=retomar;}
   function avancarVitrine(){
     if(estado!=='balcao')return;
@@ -323,7 +340,7 @@ button{font:inherit;cursor:pointer}
   function tique(){try{if(!somTique){somTique=new Audio('tique.mp3');somTique.volume=.6;}somTique.currentTime=0;var q=somTique.play();if(q&&q.catch)q.catch(function(){});}catch(e){}}
   function girarVitrine(){
     clearTimeout(relogioVitrine);var p=PROG[passo];
-    relogioVitrine=setTimeout(avancarVitrine,p.t==='balcao'?TEMPO_BALCAO:p.t==='filme'?TEMPO_FILME:p.t==='painel'?TEMPO_PAINEL:p.t==='reserva'?TEMPO_RESERVA:TEMPO_CARTAZ);
+    relogioVitrine=setTimeout(avancarVitrine,p.t==='balcao'?TEMPO_BALCAO:p.t==='filme'?TEMPO_FILME:p.t==='painel'?TEMPO_PAINEL:p.t==='reserva'?TEMPO_RESERVA:p.t==='horario'?TEMPO_HORARIO:TEMPO_CARTAZ);
   }
   vcf.addEventListener('ended',function(){if(estado==='balcao'&&PROG[passo].t==='filme'){clearTimeout(relogioVitrine);avancarVitrine();}});
 

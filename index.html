@@ -5702,6 +5702,7 @@ function rPDV(){
       ${tP('fazer_vendas')||isAdm()||tP('cadastrar_clientes')?`<button class="btn bg bsm" onclick="clienteRapido()">👤+ Cliente Rápido</button>`:''}
       ${podeToken?`<button class="btn bg bsm" onclick="gerarToken()">🔑 Totem</button>`:''}
       ${tP('fazer_vendas')||isAdm()?`<button class="btn bg bsm" id="btnRsvOnline" onclick="rsvAbrir()">📱 Reservas online<span id="rsvBadge"></span></button>`:''}
+      ${tP('fazer_vendas')||isAdm()?`<button class="btn bg bsm" id="btnMissao" onclick="missaoRapida(true)" title="Avisa o cliente que o atendente saiu e já volta">🏃 Missão rápida</button>`:''}
       ${isAdm()||tP('liberar_salas')?`<button class="btn bsm" id="btnFluxoIntenso" onclick="_toggleFluxoIntenso()" style="background:${window._fluxoIntenso?'#f59e0b':'rgba(245,158,11,.15)'};color:${window._fluxoIntenso?'#fff':'#f59e0b'};border:1px solid #f59e0b" title="Dia de grande fluxo: libera alteração/agendamento em qualquer horário sem travas">🔥 Fluxo Intenso${window._fluxoIntenso?' ✓':''}</button>`:''}
     </div></div>
   <div class="pb">
@@ -28991,7 +28992,7 @@ function runFinancialTests() {
   function hm(t){return String(t||'').slice(0,5);}
   function nomeSala(id){var s=(DB.salas||[]).find(function(x){return String(x.id)===String(id);});return s?s.nome:'Sala';}
   function situacao(r){if(r.status==='pendente'&&new Date(r.expira_em).getTime()<=Date.now())return 'expirada';return r.status;}
-  function resta(r){var s=Math.max(0,Math.round((new Date(r.expira_em).getTime()-Date.now())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+  function resta(r){if(r.prazo_parado)return 'prazo parado (missão rápida)';var s=Math.max(0,Math.round((new Date(r.expira_em).getTime()-Date.now())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
   function telFmt(t){t=String(t||'');return t.length===11?'('+t.slice(0,2)+') '+t.slice(2,7)+'-'+t.slice(7):(t.length===10?'('+t.slice(0,2)+') '+t.slice(2,6)+'-'+t.slice(6):t);}
 
   async function carregar(){
@@ -30204,6 +30205,50 @@ function runFinancialTests() {
     finally{if(md)md.classList.remove('vr-oculto');if(vr){vr.salvando=false;var o=E('vrOk');if(o)o.disabled=false;}}
   };
   console.log('⚡ [v136] Venda rápida pronta');
+})();
+</script>
+
+<!-- Missão rápida: o atendente avisa pela tela de vendas que saiu e já volta (pedido do Tiago, 26/12/2026) -->
+<style>
+#mrBarra{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:900;display:none;align-items:center;gap:14px;background:#fff;border:2px solid #C9A84C;border-radius:999px;padding:8px 8px 8px 20px;box-shadow:0 8px 28px rgba(75,30,120,.28);font-weight:700;color:#4b1e78;white-space:nowrap}
+#mrBarra.on{display:flex}
+#mrBarra button{background:#4b1e78;color:#fff;border:0;border-radius:999px;padding:12px 22px;font:inherit;cursor:pointer}
+#mrBarra button:disabled{opacity:.6}
+</style>
+<div id="mrBarra" role="status"><span>Em missão rápida</span><button type="button" onclick="missaoRapida(false)">Voltei</button></div>
+<script>
+(function(){
+  var ligada=false,ocupado=false;
+  function un(){var u=typeof pdvUID==='function'?pdvUID():null;return u==null?null:parseInt(u,10);}
+  function logado(){return typeof UA!=='undefined'&&!!UA;}
+  async function api(path,body){ /* chamada própria: uma falha aqui não mexe no modo local do ERP */
+    var t=(window._unidadeSession&&window._unidadeSession.access_token)||SUPA_KEY;
+    var r=await fetch(SUPA_URL+'/rest/v1/'+path,{method:body?'POST':'GET',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+t,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+    if(!r.ok)throw new Error('HTTP '+r.status);return r.json();
+  }
+  function pintar(){
+    var on=ligada&&logado();document.getElementById('mrBarra').classList.toggle('on',on);
+    window._emMissao=on;var b=document.getElementById('btnMissao');if(b)b.style.display=on?'none':'';
+  }
+  async function ler(){
+    if(!logado()||un()==null){ligada=false;pintar();return;}
+    try{var r=await api('reserva_config?select=em_missao&unidade_id=eq.'+un());if(Array.isArray(r))ligada=!!(r[0]&&r[0].em_missao);}catch(e){}
+    pintar();
+  }
+  window.missaoRapida=async function(ligar){
+    if(ocupado||!logado())return;ocupado=true;
+    var bt=document.querySelector('#mrBarra button');bt.disabled=true;
+    try{
+      var x=await api('rpc/missao_rapida',{p_unidade:un(),p_ligar:ligar});
+      if(!x||!x.ok)throw new Error((x&&x.erro)||'sem resposta');
+      ligada=!!x.em_missao;
+      try{registrarAuditoria('MISSAO_RAPIDA',ligar?'Atendente saiu em missão rápida':'Atendente voltou da missão rápida',UA.id);}catch(e){}
+      toast(ligar?'Missão rápida ativada. O cliente já está avisado.':'Bem-vindo de volta! O aviso saiu da tela.','success');
+    }catch(e){toast('Não consegui '+(ligar?'ativar':'desativar')+' a missão rápida. Verifique a conexão e tente de novo.','error');}
+    ocupado=false;bt.disabled=false;pintar();
+  };
+  setInterval(ler,20000);setInterval(pintar,1000);setTimeout(ler,3000);
+  console.log('🔒 [INTEGRIDADE v149] Missão rápida ativo');
 })();
 </script>
 

@@ -88,6 +88,7 @@ dialog{margin:auto}dialog::backdrop{background:rgba(36,26,51,.45)}
 .destaque{margin:4px 0 14px;padding:14px 16px;border:2px solid #C9A227;border-radius:var(--r);background:#FFF8E1;font-size:14.5px;color:var(--tinta)}
 .destaque b{color:var(--roxo)}.destaque ul{margin:6px 0 0 18px}.destaque li{margin:3px 0}
 .so-loja{grid-column:1/-1;padding:22px;border:1.5px solid var(--roxo-linha);border-radius:var(--r);background:var(--branco);text-align:center}
+.missao{grid-column:1/-1;padding:16px 18px;border:1.5px solid var(--roxo-linha);border-radius:var(--r);background:var(--ouro-claro);color:var(--roxo);text-align:center;font-weight:700;line-height:1.35}
 .so-loja b{display:block;font-size:20px;color:var(--roxo);margin-bottom:8px}.so-loja .obs{font-size:13.5px;color:var(--tinta-2);margin-top:8px}
 .outra-unid{margin-top:14px;padding:16px;border:1.5px solid var(--roxo-linha);border-radius:var(--r);background:var(--branco)}
 .outra-unid ul{margin:8px 0 6px 18px}.outra-unid .obs{font-size:13px;color:var(--tinta-2);margin-bottom:10px}.outra-unid .btn{display:block;text-align:center;text-decoration:none}
@@ -343,6 +344,18 @@ function soNaLoja(msg){
   passo(1);$('erroSalas').hidden=true;$('hSalas').hidden=true;document.querySelector('.passos').hidden=true;
   $('salas').innerHTML='<div class="so-loja"><b>Reservas só na loja</b><p>'+esc(msg||'Para reservar, escaneie o QR Code no balcão da Exit Games.')+'</p><p class="obs">O QR Code fica no balcão da Exit Games, no Salvador Norte Shopping.</p></div>';
 }
+var MISSAO='Nosso atendente foi em uma missão rápida e já retorna!';
+function filaFechada(p){
+  passo(1);$('erroSalas').hidden=true;$('hSalas').hidden=true;document.querySelector('.passos').hidden=true;document.querySelector('.topo-in p').hidden=true;
+  document.querySelector('.topo-in h1').textContent='Fila da Exit Games';$('tSala').hidden=true;$('dataHoje').hidden=true;
+  var quando='';
+  if(p.abre_data){
+    var h=String(p.abre_hora||'').replace(':00','h').replace(':','h'),hj=hojeBahia(),dia=new Date(p.abre_data+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'long',timeZone:'UTC'});
+    quando='Abre '+(p.abre_data===hj?'hoje':p.abre_data===somaDias(hj,1)?'amanhã, '+dia+',':dia)+' às '+h+'.';
+  }
+  if(p.balcao){$('salas').innerHTML='<div class="so-loja"><b>Dirija-se ao balcão</b><p>A fila pelo celular já encerrou hoje.</p></div>';return}
+  $('salas').innerHTML='<div class="so-loja"><b>A fila está fechada agora</b><p style="font-weight:700">'+esc(quando)+'</p><p class="obs">Horário de funcionamento<br>Segunda a sábado: 14h às 22h<br>Domingos e feriados: 13h às 21h'+(hojeBahia()<='2026-12-31'?'<br>31/12: 14h às 18h':'')+'</p></div>';
+}
 var CARTAZ={'quarto 209':'quarto209','refens':'refens','sala danger':'danger','danger':'danger','circo maldito de balthazar':'circo','circo':'circo'};
 var st={data:null,salas:[],sala:null,sessao:null,qtd:2,trava:6,res:null,offset:0,timer:null,poll:null,ocioso:null};
 
@@ -373,7 +386,9 @@ async function carregarSalas(){
     if(r.qr){soNaLoja(r.erro);return}
     $('hSalas').hidden=false;document.querySelector('.passos').hidden=false;
     if(!r.ok){$('salas').innerHTML='';$('erroSalas').textContent=r.erro;$('erroSalas').hidden=false;return}
-    st.salas=r.salas;st.trava=r.trava_min||10;
+    if(r.porta&&!r.porta.aberta){filaFechada(r.porta);return}
+    document.querySelector('.topo-in p').hidden=false;document.querySelector('.topo-in h1').textContent='Reserve sua sala';$('tSala').hidden=false;$('dataHoje').hidden=false;
+    st.missao=!!r.em_missao;st.salas=r.salas;st.trava=r.trava_min||10;
     $('travaTxt').textContent=st.trava;document.querySelectorAll('.travaTxt2').forEach(function(e){e.textContent=st.trava});
     desenharSalas();
   }catch(e){$('salas').innerHTML='<p class="vazio">Sem conexão com a internet. Confira a rede e toque em Tentar de novo. <button class="link" type="button" id="tentarSalas">Tentar de novo</button></p>';$('tentarSalas').onclick=carregarSalas;$('erroSalas').hidden=true}
@@ -381,6 +396,7 @@ async function carregarSalas(){
 function desenharSalas(){
   var box=$('salas');box.innerHTML='';
   if(!st.salas.length){box.innerHTML='<p class="vazio">Nenhuma sala disponível neste dia.</p>';outrasUnidades(box);return}
+  if(st.missao){var av=document.createElement('p');av.className='missao';av.textContent=MISSAO;box.appendChild(av)}
   st.salas.forEach(function(s){
     var b=document.createElement('button');b.type='button';b.className='sala'+(s.vendendo?'':' parada');b.setAttribute('aria-pressed','false');
     var img=CARTAZ[norm(s.nome)];
@@ -469,6 +485,7 @@ function falhaForm(m){$('erroForm').textContent=m;$('erroForm').hidden=false}
 
 function menos10(h){var p=String(h).split(':'),m=(+p[0])*60+(+p[1])-10;if(m<0)m+=1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
 function mostrarCodigo(){
+  st.parado=false;
   var r=st.res;passo(4);
   $('iSala').textContent=r.sala;$('iQuando').textContent=dataLonga(r.data)+' · '+r.inicio;
   $('iCodigo').textContent=r.codigo;$('iChegada').textContent='Chegue ao balcão até '+menos10(r.inicio)+(TABLET?'. Guarde este número ou diga o seu nome no balcão.':'');$('iJog').textContent=r.jog;$('iTotal').textContent=brl(r.valor);$('iNome').textContent=r.nome;$('iHora').textContent=r.inicio;
@@ -479,6 +496,7 @@ function mostrarCodigo(){
   if(TABLET){clearTimeout(st.ocioso);st.ocioso=setTimeout(recomecar,90000)}
 }
 function relogio(){
+  if(st.parado)return;
   var falta=Math.max(0,Math.round((new Date(st.res.expira).getTime()-(Date.now()+st.offset))/1000));
   $('iRelogio').textContent=Math.floor(falta/60)+':'+String(falta%60).padStart(2,'0');
   $('btnFila').hidden=!(falta>0&&falta<=300&&!st.res.prorrogado);
@@ -492,6 +510,8 @@ async function verStatus(){
     st.offset=new Date(r.agora).getTime()-Date.now();
     if(r.expira_em&&r.expira_em!==st.res.expira){st.res.expira=r.expira_em;if(!TABLET)salvar('exit_reserva',st.res)}
     if(r.prorrogado)st.res.prorrogado=true;
+    if(r.em_missao){st.parado=true;$('iRelogioBox').hidden=true;$('btnFila').hidden=true;$('iEstado').innerHTML='<div class="missao">'+MISSAO+'<br><span style="font-weight:500">Seu lugar está guardado e o prazo para pagar está parado.</span></div>';return}
+    if(st.parado){st.parado=false;$('iEstado').innerHTML='';$('iRelogioBox').hidden=false;clearInterval(st.timer);st.timer=setInterval(relogio,500);relogio()}
     if(r.status==='confirmada'){fim('<div class="estado-ok">Pagamento confirmado. Seu horário: '+esc(r.inicio)+'. Em dias de muito movimento, o início pode atrasar um pouco.</div>')}
     else if(r.status==='expirada'){var passou=Date.now()+st.offset-new Date(st.res.expira).getTime();if(passou>30*60000){fim('<div class="estado-venc">O prazo de pagamento acabou e a sessão foi liberada. Você pode fazer uma nova reserva.</div>')}else{$('iEstado').innerHTML='<div class="estado-venc">O prazo de pagamento acabou. Se você já está no balcão, a equipe ainda pode confirmar se o horário continuar livre.</div>';$('iRelogioBox').hidden=true;$('btnNova').hidden=false}}
     else if(r.status==='cancelada'){fim('<div class="estado-venc">Esta reserva foi cancelada.</div>')}

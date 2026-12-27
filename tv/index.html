@@ -84,6 +84,12 @@ button{font:inherit;cursor:pointer}
 .reservaTv .rpassos li{flex:1;background:var(--roxo);color:#fff;border-radius:clamp(8px,1.8cqw,22px);padding:2.2% 1.5%;font-weight:700;font-size:clamp(11px,2.7cqw,34px);line-height:1.2}
 .reservaTv .rpassos li small{display:block;color:var(--ouro);font-size:.8em;margin-bottom:.25em}
 .reservaTv .rpe{margin:0;color:var(--roxo);font-weight:700;font-size:clamp(11px,2.6cqw,32px)}
+.missaoTv{position:absolute;inset:0;background:var(--creme);opacity:0;pointer-events:none;transition:opacity .6s ease;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9cqw;text-align:center;padding:10cqw 8cqw 36cqw;color:var(--roxo)}
+.missaoTv.on{opacity:1}
+.missaoTv.on~#balcao .sinoTv{display:none}
+.missaoTv img{position:static;width:40cqw;height:auto}
+.missaoTv h2{margin:0;font-weight:800;font-size:9.6cqw;line-height:1.14;text-wrap:balance}
+.missaoTv p{margin:0;padding-top:8cqw;border-top:.7cqw solid var(--ouro);font-weight:600;font-size:5.4cqw;line-height:1.3;color:var(--texto);text-wrap:balance}
 .palco .vitrine .horarioTv{position:absolute;inset:0;background:var(--creme);opacity:0;transition:opacity .9s ease;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:12cqw 7cqw 36cqw;color:var(--roxo)}
 .palco .vitrine .horarioTv.on{opacity:1}
 .horarioTv .hlogo{width:40cqw;height:auto;display:block}
@@ -155,6 +161,11 @@ button{font:inherit;cursor:pointer}
       <p id="filmeTit"></p>
       <video id="vcf" playsinline preload="metadata"></video>
     </div>
+  </div>
+  <div class="missaoTv" id="missaoTv" aria-live="polite">
+    <img src="logo_exit.png" alt="Exit Games">
+    <h2>Nosso atendente foi em uma missão rápida e já retorna!</h2>
+    <p>Enquanto isso, chame o Keyo e conheça as salas.</p>
   </div>
   <div id="relogio" class="relogio" aria-hidden="true"><div class="mostr"></div><div class="aro"></div><div class="pont"></div><div class="eixo"></div></div>
   <div id="balcao" class="oculto">
@@ -326,7 +337,7 @@ button{font:inherit;cursor:pointer}
   function pararVitrine(){clearTimeout(relogioVitrine);clearTimeout(relT);if(rel)rel.className='relogio';vcf.pause();Array.prototype.forEach.call(cartazes,function(c){c.classList.remove('on');});Array.prototype.forEach.call(paineis,function(c){c.classList.remove('on');});$('reservaTv').classList.remove('on');$('horarioTv').classList.remove('on');filme.classList.remove('on');vitrine.classList.remove('on');
     while(PROG[retomar].t!=='balcao')retomar=(retomar+1)%PROG.length;passo=retomar;}
   function avancarVitrine(){
-    if(estado!=='balcao')return;
+    if(estado!=='balcao'||emMissao)return;
     passo=(passo+1)%PROG.length;retomar=passo;girarVitrine();
     if(!rel||semMov){mostrarPasso();return;}
     clearTimeout(relT);rel.className='relogio entra';tique();
@@ -339,7 +350,7 @@ button{font:inherit;cursor:pointer}
   var rel=null,relT=0,semMov=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches,somTique=null;
   function tique(){try{if(!somTique){somTique=new Audio('tique.mp3');somTique.volume=.6;}somTique.currentTime=0;var q=somTique.play();if(q&&q.catch)q.catch(function(){});}catch(e){}}
   function girarVitrine(){
-    clearTimeout(relogioVitrine);var p=PROG[passo];
+    clearTimeout(relogioVitrine);if(emMissao)return;var p=PROG[passo];
     relogioVitrine=setTimeout(avancarVitrine,p.t==='balcao'?TEMPO_BALCAO:p.t==='filme'?TEMPO_FILME:p.t==='painel'?TEMPO_PAINEL:p.t==='reserva'?TEMPO_RESERVA:p.t==='horario'?TEMPO_HORARIO:TEMPO_CARTAZ);
   }
   vcf.addEventListener('ended',function(){if(estado==='balcao'&&PROG[passo].t==='filme'){clearTimeout(relogioVitrine);avancarVitrine();}});
@@ -364,7 +375,16 @@ button{font:inherit;cursor:pointer}
   function aviso(txt,erro){rodape.textContent=txt;rodape.className='rodape'+(erro?' erro':'');}
 
   /* ---------- sala compartilhada (TV e celular abertos ao mesmo tempo) ---------- */
+  /* ---------- missão rápida: o atendente liga e desliga pelo ERP ---------- */
+  var emMissao=false;
+  function pintarMissao(){$('missaoTv').classList.toggle('on',emMissao&&estado==='balcao');}
+  function mudarMissao(v){
+    if(v===emMissao)return;emMissao=v;
+    if(estado==='balcao'){if(v)pararVitrine();else{mostrarPasso();girarVitrine();}}
+    pintarMissao();
+  }
   function publicar(){
+    pintarMissao();
     if(!room||!papel)return;
     var p=papel==='tv'?{papel:'tv',estado:estado,sala:sala||'',dono:dono||''}:{papel:'celular'};
     room.presence(p).catch(function(){});
@@ -404,6 +424,7 @@ button{font:inherit;cursor:pointer}
         ocupado=true;
         rpc('keyo_tv_ler',{p_unidade:U,p_token:TOKEN,p_desde:ult}).then(function(j){
           ligou(!!(j&&j.ok));if(!j||!j.ok)return;
+          mudarMissao(!!j.em_missao);
           var primeiro=ult<0;ult=j.ultimo;
           if(!primeiro)(j.cmds||[]).forEach(function(c){var f=hs[c.comando];if(f)f({data:{sala:c.sala,quem:c.quem}});});
         }).catch(function(){ligou(false);}).then(function(){ocupado=false;});

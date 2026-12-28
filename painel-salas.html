@@ -116,7 +116,9 @@ html.embed .hdr{margin-bottom:14px}
 .rc{background:var(--card);border-radius:20px;padding:20px;box-shadow:var(--sh);border:2px solid transparent;min-width:0}
 .rc.help{border-color:var(--bad)}
 .rc-mv{display:flex;gap:4px;flex-shrink:0}.rc-mv button{min-width:36px;height:36px;border:1.5px solid var(--line);background:#fff;border-radius:10px;font-size:15px;line-height:1;cursor:pointer;color:inherit;padding:0 8px}.rc-mv button:disabled{opacity:.3;cursor:default}
-.rc-mv .pega{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.rc-mv .pega{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;min-width:46px}
+/* arrastando: os cartões encolhem (só topo e nome) para caber tudo na tela, inclusive no celular */
+body.arrastando .grid>.rc>*:not(.rc-top):not(.rc-h){display:none}body.arrastando .rc-top select{visibility:hidden}
 .rc.arrasta{opacity:.55;outline:3px dashed var(--acc);outline-offset:2px}body.arrastando,body.arrastando *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 .rc-top{display:flex;gap:8px;margin-bottom:12px}
 .rc-top select{flex:1;background:var(--s2);border-color:var(--line);font-size:13px;min-width:0}
@@ -1099,18 +1101,23 @@ function ligarPosicao(v){
       if(ids.length<2){h.disabled=true;return}
       h.onpointerdown=function(e){
         if(ARR||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();
-        var card=h.closest('.rc'),ult=null,pid=e.pointerId;ARR=card;card.classList.add('arrasta');document.body.classList.add('arrastando');
-        var mover=function(m){if(m.pointerId!==pid)return;
-          if(m.clientY<70)window.scrollBy(0,-14);else if(m.clientY>window.innerHeight-70)window.scrollBy(0,14);
-          var el=document.elementFromPoint(m.clientX,m.clientY),al=el&&el.closest('.rc');
-          if(!al||al===card||al.parentNode!==g){ult=null;return}
-          if(al===ult)return;ult=al;
-          var cs=Array.prototype.slice.call(g.children);g.insertBefore(card,cs.indexOf(card)<cs.indexOf(al)?al.nextSibling:al)};
+        var card=h.closest('.rc'),pid=e.pointerId,px=e.clientX,py=e.clientY,y0=h.getBoundingClientRect().top;
+        ARR=card;card.classList.add('arrasta');document.body.classList.add('arrastando');
+        window.scrollBy(0,h.getBoundingClientRect().top-y0);
+        var alvo=function(){var el=document.elementFromPoint(px,py),al=el&&el.closest('.rc');return al&&al!==card&&al.parentNode===g?al:null},ult=alvo();
+        // quem anda são as outras salas: o cartão segurado nunca sai da página, senão o celular perde o toque
+        var trocar=function(){var al=alvo();if(!al){ult=null;return}if(al===ult)return;ult=al;
+          var cs=Array.prototype.slice.call(g.children),i=cs.indexOf(card),j=cs.indexOf(al),k;
+          if(i<j)for(k=i+1;k<=j;k++)g.insertBefore(cs[k],card);
+          else{var dep=card.nextSibling;for(k=j;k<i;k++)g.insertBefore(cs[k],dep)}
+          ult=alvo()};
+        var mover=function(m){if(m.pointerId!==pid)return;px=m.clientX;py=m.clientY;trocar()};
+        var rola=setInterval(function(){var d=py<70?-12:py>window.innerHeight-70?12:0;if(d){window.scrollBy(0,d);trocar()}},30);
         var fim=function(m){if(m.type!=='blur'&&m.pointerId!==pid)return;
-          document.removeEventListener('pointermove',mover);document.removeEventListener('pointerup',fim);document.removeEventListener('pointercancel',fim);window.removeEventListener('blur',fim);
+          document.removeEventListener('pointermove',mover);document.removeEventListener('pointerup',fim);document.removeEventListener('pointercancel',fim);window.removeEventListener('blur',fim);clearInterval(rola);
           document.body.classList.remove('arrastando');ARR=null;
           if(m.type==='pointerup')guardarPosicao(idsDoBloco(g));
-          renderView()};
+          renderView();var c=document.getElementById(card.id);if(c)c.scrollIntoView({block:'nearest'})};
         document.addEventListener('pointermove',mover);document.addEventListener('pointerup',fim);document.addEventListener('pointercancel',fim);window.addEventListener('blur',fim);
       };
     });

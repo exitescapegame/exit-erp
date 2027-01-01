@@ -27284,6 +27284,20 @@ function runFinancialTests() {
       '<div class="pb">'+aviso+top+corpo+'</div>';
   }
 
+  // [v157] Dinheiro guardado (shopping e imposto do mês seguinte): só Salvador Norte, a partir de 01/01/2027. Regra em window._rtReserva.
+  function _fxGuardado(unid, m){
+    if ((unid && String(unid)!=='2') || m<'2027-01' || typeof window._rtReserva!=='function') return null;
+    if (typeof window._rtCarregar==='function') window._rtCarregar();
+    return window._rtReserva(_hj(), _vendasVisiveis(), window._FX||[], window._RT||[]);
+  }
+  function _fxMesSeg(m){ var p=m.split('-'), y=+p[0], k=+p[1]+1; if(k>12){k=1;y++;} return _mesNome(y+'-'+String(k).padStart(2,'0')).split(' ')[0]; }
+  function _fxCaixas(m, g, u, livre, falta, txtLivre){
+    var sit = !window._RT ? '' : falta<=0.01 ? '✅ Já separado' : '⏳ Falta separar '+fM(falta);
+    return '<div class="fx-big" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">'+
+      '<div class="fx-box" style="background:rgba(76,42,133,.07);color:#4c2a85"><div class="l">🔒 GUARDAR PARA '+_fxMesSeg(m).toUpperCase()+'</div><div class="v">'+fM(g)+'</div><div style="font-size:12px;margin-top:4px">Shopping, ar-condicionado e imposto'+(sit?' · <b>'+sit+'</b>':'')+'</div></div>'+
+      '<div class="fx-box" style="background:#fff;border:2px solid '+(livre<0?'#b91c1c':'#15803d')+';color:'+(livre<0?'#b91c1c':'#15803d')+'"><div class="l">👍 LIVRE PARA USAR</div><div class="v">'+fM(livre)+'</div><div style="font-size:12px;margin-top:4px">'+txtLivre+(u>0?' · '+fM(u)+' pago com o dinheiro guardado':'')+'</div></div></div>';
+  }
+
   function _telaDia(unid){
     var d = window._fxDia;
     var vendas = _fxEntradas(unid, function(x){ return x===d; });
@@ -27291,6 +27305,7 @@ function runFinancialTests() {
     var tE = vendas.reduce(function(s,v){ return s+_valVenda(v); },0);
     var tS = saidas.reduce(function(s,x){ return s+_num(x.valor); },0);
     var saldo = tE - tS;
+    var _gd = _fxGuardado(unid, d.slice(0,7)), res = _gd && _gd[d];
     var formas = _somaPorForma(vendas);
     var formasHtml = Object.keys(formas).filter(function(k){return formas[k]>0;}).map(function(k){ return '<span style="margin-right:12px">'+san(NOME_METODO[k]||k)+': <b>'+fM(formas[k])+'</b></span>'; }).join('');
     var p = d.split('-');
@@ -27300,6 +27315,7 @@ function runFinancialTests() {
         '<div class="fx-box fx-s"><div class="l">↓ SAÍDAS</div><div class="v">'+fM(tS)+'</div><div style="font-size:11px;margin-top:4px">'+saidas.length+' lançamento(s)</div></div>'+
         '<div class="fx-box fx-r"><div class="l">= SALDO DO DIA</div><div class="v '+(saldo<0?'fx-neg':'')+'">'+fM(saldo)+'</div></div>'+
       '</div>'+
+      (res ? _fxCaixas(d.slice(0,7), res.g, res.u, saldo-res.g+res.u, res.f, 'Saldo do dia menos o que guardar') : '')+
       '<button class="fx-add" onclick="_fxAbrirSaida()">➖ Lançar saída</button>'+
       '<div class="card"><div class="ct">↓ Saídas do dia</div>'+
         (saidas.length ? saidas.map(function(s){
@@ -27321,12 +27337,16 @@ function runFinancialTests() {
     vendas.forEach(function(v){ porDiaE[v.data]=(porDiaE[v.data]||0)+_valVenda(v); });
     saidas.forEach(function(s){ porDiaS[s.data]=(porDiaS[s.data]||0)+_num(s.valor); });
     var acum = 0, tE = 0, tS = 0, linhas = '';
+    var gd = _fxGuardado(unid, m), tG = 0, tU = 0, tF = 0;
     dias.forEach(function(d){
       if (d > hj && !porDiaE[d] && !porDiaS[d]) return;     // não mostra dias futuros vazios
-      var e = porDiaE[d]||0, s = porDiaS[d]||0, sd = e - s; acum += sd; tE += e; tS += s;
+      var e = porDiaE[d]||0, s = porDiaS[d]||0, sd = e - s, rs = gd && gd[d];
+      if (rs) { sd += rs.u - rs.g; tG += rs.g; tU += rs.u; tF += rs.f; }
+      acum += sd; tE += e; tS += s;
       var p = d.split('-');
       linhas += '<tr class="lk" onclick="window._fxDia=\''+d+'\';window._fxModo=\'dia\';renderPage()"><td>'+p[2]+'/'+p[1]+' <span style="color:var(--text3);font-size:11px">'+_fmtDiaSemana(d)+'</span></td>'+
         '<td class="fx-pos">'+(e?fM(e):'—')+'</td><td class="fx-neg">'+(s?'− '+fM(s):'—')+'</td>'+
+        (gd?'<td style="color:#4c2a85;white-space:nowrap">'+(rs?(window._RT?(rs.ok?'✅ ':'⏳ '):'')+fM(rs.g):'—')+'</td>':'')+
         '<td class="'+(sd<0?'fx-neg':'')+'">'+fM(sd)+'</td><td class="'+(acum<0?'fx-neg':'')+'" style="font-weight:700">'+fM(acum)+'</td></tr>';
     });
     var cats = {};
@@ -27338,10 +27358,11 @@ function runFinancialTests() {
         '<div class="fx-box fx-s"><div class="l">↓ SAÍDAS DO MÊS</div><div class="v">'+fM(tS)+'</div></div>'+
         '<div class="fx-box fx-r"><div class="l">= SALDO DO MÊS</div><div class="v '+(tE-tS<0?'fx-neg':'')+'">'+fM(tE-tS)+'</div></div>'+
       '</div>'+
+      (gd && m<=hj.slice(0,7) ? _fxCaixas(m, tG, tU, acum, tF, 'Para os colaboradores e as contas do mês') : '')+
       '<div class="card"><div class="ct">Dia a dia <span style="font-weight:400;font-size:11px;color:var(--text3)">(clique num dia para ver e lançar saídas)</span></div>'+
-        '<div style="overflow-x:auto"><table class="fx-tb"><thead><tr><th>Dia</th><th>Entradas</th><th>Saídas</th><th>Saldo do dia</th><th>Acumulado</th></tr></thead><tbody>'+
-        (linhas||'<tr><td colspan="5" style="text-align:center;color:var(--text3)">Sem movimento neste mês.</td></tr>')+
-        (linhas?'<tr class="tot"><td>Total</td><td class="fx-pos">'+fM(tE)+'</td><td class="fx-neg">− '+fM(tS)+'</td><td></td><td>'+fM(tE-tS)+'</td></tr>':'')+
+        '<div style="overflow-x:auto"><table class="fx-tb"><thead><tr><th>Dia</th><th>Entradas</th><th>Saídas</th>'+(gd?'<th>🔒 Guardar</th><th>Livre no dia</th><th>Livre no mês</th>':'<th>Saldo do dia</th><th>Acumulado</th>')+'</tr></thead><tbody>'+
+        (linhas||'<tr><td colspan="6" style="text-align:center;color:var(--text3)">Sem movimento neste mês.</td></tr>')+
+        (linhas?'<tr class="tot"><td>Total</td><td class="fx-pos">'+fM(tE)+'</td><td class="fx-neg">− '+fM(tS)+'</td>'+(gd?'<td style="color:#4c2a85">'+fM(tG)+'</td>':'')+'<td></td><td>'+fM(acum)+'</td></tr>':'')+
         '</tbody></table></div></div>'+
       (catHtml ? '<div class="card"><div class="ct">↓ Saídas por categoria</div>'+catHtml+'</div>' : '');
   }
@@ -29045,8 +29066,8 @@ function runFinancialTests() {
 // [v156 — 01/01/2027] ALERTA "RETIRAR HOJE" (Dashboard, só ADM) — pedido do Tiago
 // Regra dele: todo dia, 15% da venda da loja (Salvador Norte, sem eventos) + o ar-condicionado do dia (R$ 1.800 ÷ dias do mês),
 //   + 6% de imposto (DAS, alíquota de nov/2026), para o shopping e o imposto do MÊS SEGUINTE não acumularem. Contas atrasadas e colaboradores ficam fora desta conta.
-// Aviso para a Tatiana (enviar ao Nubank): texto pronto no WhatsApp. Nome e telefone ficam na config 'retiradaAviso', nunca neste arquivo (repositório público).
-// O que foi separado fica na chave NOVA 'retiradasContas' da config (só ADM grava). Não é despesa: não entra no Fluxo de Caixa.
+// O aviso do valor no WhatsApp sai sozinho pelo Keyo no fechamento do caixa, ou às 22h15 (função _aviso_retirada, no servidor). Telefone fica na config, nunca neste arquivo.
+// O que foi separado fica na chave NOVA 'retiradasContas' da config (só ADM grava). Não é despesa: no Fluxo de Caixa aparece separado, como 'guardado' (v157).
 // 100% aditivo. Reverter: remover este bloco <script> (volta à v155, commit d06b367).
 // ═══════════════════════════════════════════════════════════════════
 (function(){
@@ -29081,11 +29102,20 @@ function runFinancialTests() {
     return {prox:_mais(m+'-28',5).slice(0,7), venda:vh, jogadores:jog, parte:parte, imp:imp, ar:ar, dia:_cent(parte+imp+ar), falta:Math.max(0,_cent(alvo-tirou)), guardado:_cent(g), precisa:_cent(Math.max(MINIMO,vm*PCT)+AR+vm*IMP)};
   }
   window._rtPlano=plano;
+  // [v157] Reserva dia a dia para o Fluxo de Caixa. g = guardar no dia; u = pago com o dinheiro guardado (shopping e DAS, a partir de fev/2027); ok = já separado.
+  // Quando o shopping é pago com a reserva, essa saída não desconta de novo do que está livre.
+  window._rtReserva=function(hj, vendas, saidas, retiradas){
+    var o={}, pote=0, alvo=0, tirou=(retiradas||[]).filter(function(r){ return !r.excluido && r.data<=hj; }).reduce(function(t,r){ return t+_n(r.valor); },0), pv={}, pu={};
+    vendas.forEach(function(v){ var d=String(v.data||'').slice(0,10); if (d>=INI) pv[d]=(pv[d]||0)+_loja([v],d,d); });
+    (saidas||[]).forEach(function(x){ var t=String(x.descricao||''); if (!x.excluido && String(x.unidadeId)===UNID && String(x.data)>='2027-02-01' && /^(Aluguel e contas|Impostos e taxas)$/.test(x.categoria||'') && (/shopping salvador norte|^shopping\b/i.test(t)||/\bDAS\b/.test(t)) && !/atrasad|quitar|\/2026/i.test(t)) pu[x.data]=(pu[x.data]||0)+_n(x.valor); });
+    for (var d=INI; d<=hj; d=_mais(d,1)) { var g=_cent((pv[d]||0)*(PCT+IMP)+_arDia(d)); alvo=_cent(alvo+g); pote+=g; var u=Math.min(pote,pu[d]||0); pote=_cent(pote-u); o[d]={g:g, u:_cent(u), f:_cent(Math.max(0,Math.min(g,alvo-tirou))), ok:tirou>=alvo-0.01}; }
+    return o;
+  };
 
   // ── gravação: lê o banco, junta por id, grava e confere (mesmo padrão da v103) ──
   async function _ler(){ var r=await supaFetch('config?chave=eq.'+CH+'&select=valor'); if (!Array.isArray(r)) return null; return (r[0]&&Array.isArray(r[0].valor))?r[0].valor:[]; }
   function _juntar(a,b){ var m={}; a.concat(b).forEach(function(x){ if (x&&x.id&&(!m[x.id]||String(x.atualizadoEm)>String(m[x.id].atualizadoEm))) m[x.id]=x; }); return Object.keys(m).map(function(k){ return m[k]; }); }
-  async function _carregar(){ window._rtSt='carregando'; var l=null; try { l=await _ler(); var q=await supaFetch('config?chave=eq.retiradaAviso&select=valor'); window._rtAv=(Array.isArray(q)&&q[0]&&q[0].valor)||null; } catch(e){} window._RT=l; window._rtSt=l?'ok':'erro'; if (PA==='dashboard') renderPage(); }
+  async function _carregar(){ window._rtSt='carregando'; var l=null; try { l=await _ler(); var q=await supaFetch('config?chave=eq.retiradaAviso&select=valor'); window._rtAv=(Array.isArray(q)&&q[0]&&q[0].valor)||null; } catch(e){} window._RT=l; window._rtSt=l?'ok':'erro'; if (PA==='dashboard'||PA==='fluxo') renderPage(); }
   async function _gravar(it){ var l=await _ler(); if (!l) return false; await supaFetch('config','POST',[{chave:CH, valor:_juntar(l,[it])}]);
     var c=await _ler(); if (!c) return false; var a=c.find(function(x){ return x.id===it.id; }); if (!a||a.atualizadoEm!==it.atualizadoEm) return false; window._RT=c; return true; }
   var ocupado=false;
@@ -29100,6 +29130,7 @@ function runFinancialTests() {
     } catch(e){ console.error('[v156]',e); toast('Não gravou na nuvem. Tente de novo.','error'); }
     ocupado=false; renderPage();
   };
+  window._rtCarregar=function(){ if (!window._RT && !window._rtSt) _carregar(); };
   window._rtDesfazer=async function(id){
     if (ocupado || !isAdm()) return; var it=(window._RT||[]).find(function(x){ return x.id===id; }); if (!it) return;
     ocupado=true; var ok=false; try { ok=await _gravar(Object.assign({},it,{excluido:true, atualizadoEm:new Date().toISOString()})); } catch(e){}
@@ -29107,11 +29138,6 @@ function runFinancialTests() {
   };
 
   var MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
-  function texto(h,p,nome){
-    var v=Math.ceil(p.falta-0.001), ant=_cent(v-p.dia);
-    return 'Oi, '+nome+'! Fechamento de '+_dm(h)+': a loja vendeu '+fM(p.venda)+', com '+p.jogadores+' jogadores.\n\nPor favor, envie *'+fM(v)+'* para o Nubank.\n\nSobre a venda de hoje:\n• Shopping (15%): '+fM(p.parte)+'\n• Imposto (6%): '+fM(p.imp)+'\n• Ar-condicionado do dia: '+fM(p.ar)+(ant>=1?'\n• Dias anteriores: '+fM(ant):'')+'\n\nÉ para cobrir as contas de '+MES[+p.prox.slice(5,7)-1]+'.';
-  }
-  window._rtTexto=texto;
   function cartao(){
     var ini='<div class="card" id="cardRetirar" style="border-left:4px solid #C9A84C;margin-bottom:14px">';
     if (window._rtSt==='erro') return ini+'<div style="font-weight:700">🔔 Retirar hoje</div><div style="font-size:13px;color:#b45309;margin-top:4px">Sem conexão com a nuvem. <button class="btn bg" onclick="window._RT=null;window._rtSt=\'\';renderPage()">Tentar de novo</button></div></div>';
@@ -29125,9 +29151,8 @@ function runFinancialTests() {
       '</div>'+
       '<div style="text-align:right"><div style="font-size:12px;color:#6b6280">Guardado até agora</div><div style="font-size:20px;font-weight:800">'+_r(p.guardado)+'</div>'+
       '<div style="font-size:12px;color:#6b6280;margin-top:4px">'+'Contas de '+MES[+p.prox.slice(5,7)-1]+' até agora: <b>'+_r(p.precisa)+'</b></div></div></div>';
-    var av=window._rtAv, zap=(p.falta>0 && p.venda>0 && av && /^\d{10,13}$/.test(String(av.tel))) ? '<a class="btn bg" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/'+av.tel+'?text='+encodeURIComponent(texto(h,p,String(av.nome||''))).replace(/'/g,'%27')+'">📲 Avisar '+_e(av.nome)+'</a>' : '';
     x+= window._rtAberto ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="rtV" style="font-size:13px">Quanto você separou? R$</label><input id="rtV" inputmode="decimal" value="'+_e(window._rtVal)+'" oninput="window._rtVal=this.value" onkeydown="if(event.key===\'Enter\')_rtSalvar()" style="width:120px"><button class="btn bp" onclick="_rtSalvar()">Confirmar</button><button class="btn bg" onclick="window._rtAberto=false;renderPage()">Cancelar</button></div>'
-      : '<div style="margin-top:10px"><button class="btn bp" onclick="window._rtAberto=true;window._rtVal=\''+(p.falta>0?Math.ceil(p.falta-0.001):'')+'\';renderPage();setTimeout(function(){var i=document.getElementById(\'rtV\');if(i){i.focus();i.select();}},50)">Já separei</button> '+zap+'</div>';
+      : '<div style="margin-top:10px"><button class="btn bp" onclick="window._rtAberto=true;window._rtVal=\''+(p.falta>0?Math.ceil(p.falta-0.001):'')+'\';renderPage();setTimeout(function(){var i=document.getElementById(\'rtV\');if(i){i.focus();i.select();}},50)">Já separei</button>'+(window._rtAv?' <span style="font-size:12px;color:#6b6280;margin-left:8px">📲 O Keyo avisa '+_e(window._rtAv.nome)+' no fechamento do caixa</span>':'')+'</div>';
     var rs=window._RT.filter(function(r){ return !r.excluido; }).sort(function(a,b){ return String(b.criadoEm).localeCompare(String(a.criadoEm)); }).slice(0,5);
     if (rs.length) x+='<details style="margin-top:8px"><summary style="font-size:12px;font-weight:700;color:#6b6280;cursor:pointer">Últimas retiradas</summary>'+rs.map(function(r){ return '<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>'+_dm(r.data)+' · '+fM(_n(r.valor))+'</span><a href="javascript:void(0)" onclick="if(confirm(\'Desfazer esta retirada?\'))_rtDesfazer(\''+_e(r.id)+'\')" style="color:#b91c1c">desfazer</a></div>'; }).join('')+'</details>';
     return ini+x+'</div>';

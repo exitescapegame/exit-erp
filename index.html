@@ -29040,6 +29040,111 @@ function runFinancialTests() {
   console.log('🔒 [INTEGRIDADE v114] Metas de faturamento 2027 no gráfico de Vendas e Jogadores');
 })();
   </script>
+  <script>
+// ═══════════════════════════════════════════════════════════════════
+// [v156 — 01/01/2027] ALERTA "RETIRAR HOJE" (Dashboard, só ADM) — pedido do Tiago
+// Regra dele: todo dia, 15% da venda da loja (Salvador Norte, sem eventos) + o ar-condicionado do dia (R$ 1.800 ÷ dias do mês),
+//   + 6% de imposto (DAS, alíquota de nov/2026), para o shopping e o imposto do MÊS SEGUINTE não acumularem. Contas atrasadas e colaboradores ficam fora desta conta.
+// Aviso para a Tatiana (enviar ao Nubank): texto pronto no WhatsApp. Nome e telefone ficam na config 'retiradaAviso', nunca neste arquivo (repositório público).
+// O que foi separado fica na chave NOVA 'retiradasContas' da config (só ADM grava). Não é despesa: não entra no Fluxo de Caixa.
+// 100% aditivo. Reverter: remover este bloco <script> (volta à v155, commit d06b367).
+// ═══════════════════════════════════════════════════════════════════
+(function(){
+  'use strict';
+  var CH='retiradasContas', UNID='2', INI='2027-01-01', PCT=0.15, IMP=0.06, AR=1800, MINIMO=2500;
+  window._RT=null; window._rtSt=''; window._rtAberto=false; window._rtVal='';
+  function _hj(){ return hoje(); }
+  function _n(v){ v=Number(v); return isFinite(v)?v:0; }
+  function _e(t){ return (typeof san==='function')?san(t):String(t==null?'':t).replace(/[&<>"]/g,''); }
+  function _dt(d){ return new Date(+d.slice(0,4), +d.slice(5,7)-1, +d.slice(8,10), 12); }
+  function _iso(x){ return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+  function _mais(d,n){ var x=_dt(d); x.setDate(x.getDate()+n); return _iso(x); }
+  function _dif(a,b){ return Math.round((_dt(b)-_dt(a))/864e5); }
+  function _r(v){ return 'R$ '+Math.round(v).toLocaleString('pt-BR'); }
+  function _dm(d){ return d.slice(8,10)+'/'+d.slice(5,7); }
+  function _cent(v){ return Math.round(v*100)/100; }
+
+  function _loja(vendas,a,b){ return vendas.reduce(function(t,v){ var d=String(v.data||'').slice(0,10);
+    return (d>=a && d<=b && String(v.unidadeId)===UNID && v.tipo!=='evento' && !/^cancelad/.test(v.status||'')) ? t+_n(v.valorTotal!=null?v.valorTotal:v.valor) : t; },0); }
+  function _dias(m){ return new Date(+m.slice(0,4), +m.slice(5,7), 0).getDate(); }
+  function _arDia(d){ return Math.ceil(AR/_dias(d.slice(0,7))); }
+  // Conta pura (sem tela e sem banco), para poder ser testada
+  function plano(hj, vendas, contas, retiradas){
+    var alvo=0; for (var d=INI; d<=hj; d=_mais(d,1)) alvo+=_arDia(d);
+    alvo+=_loja(vendas,INI,hj)*(PCT+IMP);
+    var rs=(retiradas||[]).filter(function(r){ return !r.excluido && r.data<=hj; }), tirou=rs.reduce(function(t,r){ return t+_n(r.valor); },0);
+    var cs=(contas||[]).filter(function(c){ var t=String(c.desc||''); return _n(c.valor)>0 && String(c.vencimento||'')>='2027-02-01' && (!c.unidadeId||String(c.unidadeId)===UNID) && !/atrasad|quitar/i.test(c.id+' '+t) && /^(shopping\b|DAS de )/i.test(t); });
+    var g=0; rs.map(function(r){ return {d:r.data,o:0,v:_n(r.valor)}; }).concat(cs.filter(function(c){ return c.pago; }).map(function(c){ return {d:c.paidAt?_iso(new Date(c.paidAt)):c.vencimento,o:1,v:-_n(c.valor)}; }))
+      .filter(function(x){ return x.d>=INI; }).sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:a.o-b.o; }).forEach(function(x){ g=Math.max(0,g+x.v); });
+    var vh=_loja(vendas,hj,hj), jog=vendas.reduce(function(t,v){ return (String(v.data||'').slice(0,10)===hj && String(v.unidadeId)===UNID && v.tipo!=='evento' && !/^cancelad/.test(v.status||'')) ? t+_n(v.qtdJogadores) : t; },0);
+    var m=hj.slice(0,7), ar=_arDia(hj), parte=_cent(vh*PCT), imp=_cent(vh*IMP), vm=_loja(vendas,m+'-01',hj);
+    return {prox:_mais(m+'-28',5).slice(0,7), venda:vh, jogadores:jog, parte:parte, imp:imp, ar:ar, dia:_cent(parte+imp+ar), falta:Math.max(0,_cent(alvo-tirou)), guardado:_cent(g), precisa:_cent(Math.max(MINIMO,vm*PCT)+AR+vm*IMP)};
+  }
+  window._rtPlano=plano;
+
+  // ── gravação: lê o banco, junta por id, grava e confere (mesmo padrão da v103) ──
+  async function _ler(){ var r=await supaFetch('config?chave=eq.'+CH+'&select=valor'); if (!Array.isArray(r)) return null; return (r[0]&&Array.isArray(r[0].valor))?r[0].valor:[]; }
+  function _juntar(a,b){ var m={}; a.concat(b).forEach(function(x){ if (x&&x.id&&(!m[x.id]||String(x.atualizadoEm)>String(m[x.id].atualizadoEm))) m[x.id]=x; }); return Object.keys(m).map(function(k){ return m[k]; }); }
+  async function _carregar(){ window._rtSt='carregando'; var l=null; try { l=await _ler(); var q=await supaFetch('config?chave=eq.retiradaAviso&select=valor'); window._rtAv=(Array.isArray(q)&&q[0]&&q[0].valor)||null; } catch(e){} window._RT=l; window._rtSt=l?'ok':'erro'; if (PA==='dashboard') renderPage(); }
+  async function _gravar(it){ var l=await _ler(); if (!l) return false; await supaFetch('config','POST',[{chave:CH, valor:_juntar(l,[it])}]);
+    var c=await _ler(); if (!c) return false; var a=c.find(function(x){ return x.id===it.id; }); if (!a||a.atualizadoEm!==it.atualizadoEm) return false; window._RT=c; return true; }
+  var ocupado=false;
+  window._rtSalvar=async function(){
+    if (ocupado || !isAdm()) return;
+    var v=_cent(Number(String(window._rtVal).trim().replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.')));
+    if (!(v>0) || v>100000) { toast('Digite o valor que você separou.','error'); return; }
+    ocupado=true;
+    try { var h=_hj(), t=new Date().toISOString();
+      var ok=await _gravar({id:'rt_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), data:h, valor:v, criadoEm:t, atualizadoEm:t, por:(UA&&UA.nome)||'ADM'});
+      if (ok) { window._rtAberto=false; window._rtVal=''; toast('Separado: '+fM(v),'success'); } else toast('Não gravou na nuvem. Confira a internet e tente de novo.','error');
+    } catch(e){ console.error('[v156]',e); toast('Não gravou na nuvem. Tente de novo.','error'); }
+    ocupado=false; renderPage();
+  };
+  window._rtDesfazer=async function(id){
+    if (ocupado || !isAdm()) return; var it=(window._RT||[]).find(function(x){ return x.id===id; }); if (!it) return;
+    ocupado=true; var ok=false; try { ok=await _gravar(Object.assign({},it,{excluido:true, atualizadoEm:new Date().toISOString()})); } catch(e){}
+    ocupado=false; toast(ok?'Retirada desfeita.':'Não gravou na nuvem. Tente de novo.', ok?'success':'error'); renderPage();
+  };
+
+  var MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  function texto(h,p,nome){
+    var v=Math.ceil(p.falta-0.001), ant=_cent(v-p.dia);
+    return 'Oi, '+nome+'! Fechamento de '+_dm(h)+': a loja vendeu '+fM(p.venda)+', com '+p.jogadores+' jogadores.\n\nPor favor, envie *'+fM(v)+'* para o Nubank.\n\nSobre a venda de hoje:\n• Shopping (15%): '+fM(p.parte)+'\n• Imposto (6%): '+fM(p.imp)+'\n• Ar-condicionado do dia: '+fM(p.ar)+(ant>=1?'\n• Dias anteriores: '+fM(ant):'')+'\n\nÉ para cobrir as contas de '+MES[+p.prox.slice(5,7)-1]+'.';
+  }
+  window._rtTexto=texto;
+  function cartao(){
+    var ini='<div class="card" id="cardRetirar" style="border-left:4px solid #C9A84C;margin-bottom:14px">';
+    if (window._rtSt==='erro') return ini+'<div style="font-weight:700">🔔 Retirar hoje</div><div style="font-size:13px;color:#b45309;margin-top:4px">Sem conexão com a nuvem. <button class="btn bg" onclick="window._RT=null;window._rtSt=\'\';renderPage()">Tentar de novo</button></div></div>';
+    if (!window._RT) return ini+'<div style="font-weight:700">🔔 Retirar hoje</div><div style="font-size:13px;color:#6b6280;margin-top:4px">Calculando…</div></div>';
+    var h=_hj(), p=plano(h, DB.vendas||[], DB.contasPagar||[], window._RT), x='';
+    x+='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap"><div style="flex:1;min-width:230px"><div style="font-size:13px;font-weight:700;color:#6b6280">🔔 Guardar para '+MES[+p.prox.slice(5,7)-1]+': shopping e imposto</div>'+
+      (p.falta<=0 ? '<div style="font-size:24px;font-weight:800;color:#15803d">Hoje já está separado</div>'
+        : '<div style="font-size:28px;font-weight:800;color:#4c2a85">Retirar '+_r(Math.ceil(p.falta-0.001))+(p.venda>0?'':' + 21% da venda de hoje')+'</div>')+
+      '<div style="font-size:14px;color:#444;margin-top:4px">'+(p.venda>0 ? 'Venda de hoje: <b>'+_r(p.venda)+'</b><br>Shopping 15% <b>'+_r(p.parte)+'</b> + imposto 6% <b>'+_r(p.imp)+'</b>' : 'A venda de hoje ainda não foi lançada.<br>Shopping 15% + imposto 6%')+' + ar-condicionado do dia <b>'+_r(p.ar)+'</b>'+(p.falta>p.dia+1?' + <b>'+_r(p.falta-p.dia)+'</b> de dias anteriores':'')+'</div>'+
+      (p.venda>0 ? '<div style="font-size:14px;color:#15803d;margin-top:2px">Sobra <b>'+_r(Math.max(0,p.venda-Math.max(p.dia,p.falta)))+'</b> para os colaboradores e as contas do mês</div>' : '')+
+      '</div>'+
+      '<div style="text-align:right"><div style="font-size:12px;color:#6b6280">Guardado até agora</div><div style="font-size:20px;font-weight:800">'+_r(p.guardado)+'</div>'+
+      '<div style="font-size:12px;color:#6b6280;margin-top:4px">'+'Contas de '+MES[+p.prox.slice(5,7)-1]+' até agora: <b>'+_r(p.precisa)+'</b></div></div></div>';
+    var av=window._rtAv, zap=(p.falta>0 && p.venda>0 && av && /^\d{10,13}$/.test(String(av.tel))) ? '<a class="btn bg" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/'+av.tel+'?text='+encodeURIComponent(texto(h,p,String(av.nome||''))).replace(/'/g,'%27')+'">📲 Avisar '+_e(av.nome)+'</a>' : '';
+    x+= window._rtAberto ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="rtV" style="font-size:13px">Quanto você separou? R$</label><input id="rtV" inputmode="decimal" value="'+_e(window._rtVal)+'" oninput="window._rtVal=this.value" onkeydown="if(event.key===\'Enter\')_rtSalvar()" style="width:120px"><button class="btn bp" onclick="_rtSalvar()">Confirmar</button><button class="btn bg" onclick="window._rtAberto=false;renderPage()">Cancelar</button></div>'
+      : '<div style="margin-top:10px"><button class="btn bp" onclick="window._rtAberto=true;window._rtVal=\''+(p.falta>0?Math.ceil(p.falta-0.001):'')+'\';renderPage();setTimeout(function(){var i=document.getElementById(\'rtV\');if(i){i.focus();i.select();}},50)">Já separei</button> '+zap+'</div>';
+    var rs=window._RT.filter(function(r){ return !r.excluido; }).sort(function(a,b){ return String(b.criadoEm).localeCompare(String(a.criadoEm)); }).slice(0,5);
+    if (rs.length) x+='<details style="margin-top:8px"><summary style="font-size:12px;font-weight:700;color:#6b6280;cursor:pointer">Últimas retiradas</summary>'+rs.map(function(r){ return '<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>'+_dm(r.data)+' · '+fM(_n(r.valor))+'</span><a href="javascript:void(0)" onclick="if(confirm(\'Desfazer esta retirada?\'))_rtDesfazer(\''+_e(r.id)+'\')" style="color:#b91c1c">desfazer</a></div>'; }).join('')+'</details>';
+    return ini+x+'</div>';
+  }
+  var _rp=(typeof renderPage==='function')?renderPage:null;
+  if (_rp) renderPage=function(){
+    var r=_rp.apply(this,arguments);
+    try { if (PA==='dashboard' && isAdm()) {
+      if (!window._RT && !window._rtSt) _carregar();
+      var pb=document.querySelector('#pc .pb');
+      if (pb && !document.getElementById('cardRetirar')) { var w=document.createElement('div'); w.innerHTML=cartao(); pb.insertBefore(w.firstChild, pb.firstChild); }
+    } } catch(e){ console.error('[v156] alerta de retirada:',e); }
+    return r;
+  };
+  console.log('🔒 [INTEGRIDADE v156] Alerta "Retirar hoje" para shopping e colaboradores (só ADM)');
+})();
+  </script>
   <!-- [v113] 08/12/2026: módulos de IA do KEYO retirados do ERP a pedido do Tiago (deixavam o sistema pesado).
        Os arquivos keyo-*.js continuam no repositório. Para religar, recoloque aqui, nesta ordem:
        keyo-00-core.js, keyo-01-ui.js, keyo-01-m12-campanhas.js, keyo-02-m13-churn.js, keyo-03-m14-propostas.js,

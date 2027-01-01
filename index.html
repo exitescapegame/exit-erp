@@ -28681,10 +28681,11 @@ function runFinancialTests() {
   var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6', COR_META = '#C0392B', COR_EV = '#b9a3e3';
   // [v114] Metas de faturamento 2027 definidas pelo Tiago (08/12/2026), todas as unidades somadas.
   // Regra dele: "sempre a próxima linha" = próximo degrau de R$ 25 mil acima do faturamento do mesmo mês de 2026.
-  // Dezembro/2027 provisório (dez/2026 ainda em andamento): revisar em janeiro.
   var METAS = { '2027-01':100000, '2027-02':75000, '2027-03':50000, '2027-04':50000, '2027-05':50000, '2027-06':25000,
-                '2027-07':50000, '2027-08':25000, '2027-09':25000, '2027-10':25000, '2027-11':50000, '2027-12':25000 };
-  function _meta(m){ return METAS[m] || 0; }
+                '2027-07':50000, '2027-08':25000, '2027-09':25000, '2027-10':25000, '2027-11':50000, '2027-12':70000 };
+  // [v151 — 01/01/2027] Meta por unidade definida pelo Tiago: Salvador Norte R$ 70 mil em dez/2027 (o total de todas as unidades acompanha).
+  var METAS_UNID = { '2': { '2027-12':70000 } };
+  function _meta(m, u){ return (u ? (METAS_UNID[u]||{})[m] : METAS[m]) || 0; }
   function _hj(){ return (typeof hoje==='function') ? hoje() : new Date().toISOString().slice(0,10); }
   function _n(v){ var x = Number(v); return isFinite(x) ? x : 0; }
   function _val(v){ return _n(v.valorTotal != null ? v.valorTotal : v.valor); }
@@ -28942,7 +28943,7 @@ function runFinancialTests() {
     var h = '<div class="pb"><div class="ph"><div><div class="pt">📈 Vendas e Jogadores</div><div class="ps">'+_e(unid?_nomeUnid(unid):'Todas as unidades')+' · '+_mesLongo(mes)+parcial+'</div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+selU+selM+'</div></div>';
 
-    var metaMes = unid ? 0 : _meta(mes);   // metas valem para todas as unidades somadas
+    var metaMes = _meta(mes, unid), temMeta = meses.some(function(m){ return _meta(m, unid); });   // [v151] sem unidade = todas somadas
     h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+
       (metaMes ? _caixa('Meta do mês', _moeda(metaMes), (at.fat/metaMes*100).toFixed(0)+'% atingido · faltam '+_moeda(Math.max(0, metaMes-at.fat))) : '')+
       _caixa('Faturamento'+parcial, _moeda(at.fat), parcial ? _faltaTxt(at.fat, ano.fat, _moeda, _mesRot(_somaMes(mes,-12))) : 'vs mês anterior '+_var(at.fat, ant.fat)+' · vs '+_mesRot(_somaMes(mes,-12))+' '+_var(at.fat, ano.fat))+
@@ -28954,10 +28955,10 @@ function runFinancialTests() {
     h += _comparativoHtml(vendas, unid);   // [v150]
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">Últimos 12 meses</div><div style="font-size:11px;color:#6b6280;margin:-4px 0 6px">Passe o mouse na coluna para ver os valores. Clique numa barra para ver, logo abaixo, de onde saiu cada valor.</div>'+
-      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:meses.indexOf(mes), valores:true, clicavel:true, chaves:meses, qtd:gm.map(function(o){ return o.qtd; }), ev:gm.map(function(o){ return +(o.ev||0).toFixed(2); }), metas: unid ? [] : meses.map(_meta), ate: meses.filter(function(m){ return m<=mesHoje; }).length})+_origemHtml(vendas, mes)+
-      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th>'+(unid?'':'<th>Meta</th>')+'<th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
+      _grafico(meses.map(_mesRot), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — 12 meses', destaque:meses.indexOf(mes), valores:true, clicavel:true, chaves:meses, qtd:gm.map(function(o){ return o.qtd; }), ev:gm.map(function(o){ return +(o.ev||0).toFixed(2); }), metas: temMeta ? meses.map(function(m){ return _meta(m, unid); }) : [], ate: meses.filter(function(m){ return m<=mesHoje; }).length})+_origemHtml(vendas, mes)+
+      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th>'+(temMeta?'<th>Meta</th>':'')+'<th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
       meses.map(function(m, k){ var o=gm[k], p=k? gm[k-1] : (porMes[_somaMes(m,-1)]||{fat:0});
-        return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td>'+(unid?'':'<td>'+(_meta(m)?_moeda(_meta(m))+(o.fat?' ('+(o.fat/_meta(m)*100).toFixed(0)+'%)':''):'—')+'</td>')+'<td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+(m===mesHoje ? 'em andamento' : m>mesHoje ? '—' : _var(o.fat, p.fat))+'</td></tr>'; }).reverse().join('')+
+        return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td>'+(temMeta?'<td>'+(_meta(m,unid)?_moeda(_meta(m,unid))+(o.fat?' ('+(o.fat/_meta(m,unid)*100).toFixed(0)+'%)':''):'—')+'</td>':'')+'<td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+(m===mesHoje ? 'em andamento' : m>mesHoje ? '—' : _var(o.fat, p.fat))+'</td></tr>'; }).reverse().join('')+
       '</tbody></table></div></div>';
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">Dia a dia — '+_mesLongo(mes)+'</div>'+
@@ -29001,6 +29002,7 @@ function runFinancialTests() {
   window.rVendasGrafico = rVendasGrafico;
   console.log('🔒 [INTEGRIDADE v111] Gráfico de Vendas e Jogadores (12 meses, dia a dia, dia da semana) ativo');
   console.log('🔒 [INTEGRIDADE v150] Comparativo ano a ano em Vendas e Jogadores (só leitura)');
+  console.log('🔒 [INTEGRIDADE v151] Meta por unidade (Salvador Norte: R$ 70 mil em dez/2027)');
   console.log('🔒 [INTEGRIDADE v142] Clique no mês mostra de onde saiu o faturamento (jogos, eventos, dia a dia)');
   console.log('🔒 [INTEGRIDADE v114] Metas de faturamento 2027 no gráfico de Vendas e Jogadores');
 })();

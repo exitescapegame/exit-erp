@@ -28765,7 +28765,7 @@ function runFinancialTests() {
     // [v126] valores na hora ao passar o mouse (caixa própria, no lugar da dica lenta do navegador); clique na barra escolhe o mês
     var vgId = 'vg'+(window._vgSeq = (window._vgSeq||0)+1);
     (window._vgDados = window._vgDados||{})[vgId] = {rot:opts.rotTip||rotulos, fat:fat, jog:jog, qtd:opts.qtd||[], ev:opts.ev||null, metas:metas, ate:(opts.ate!=null?opts.ate:n), chaves:opts.chaves||null};
-    s += '<div style="position:relative"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="'+_e(opts.titulo||'Gráfico')+'"><style>.vgh{fill:#7a5bb5;fill-opacity:0}.vgh:hover{fill-opacity:.10}</style>';
+    s += (opts.anos?'<div style="overflow-x:auto">':'')+'<div style="position:relative'+(opts.anos?';min-width:680px':'')+'"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="'+_e(opts.titulo||'Gráfico')+'"><style>.vgh{fill:#7a5bb5;fill-opacity:0}.vgh:hover{fill-opacity:.10}</style>';
     for (var i=0;i<=4;i++){
       var y = mT+ph-ph*i/4;
       s += '<line x1="'+mL+'" x2="'+(W-mR)+'" y1="'+y+'" y2="'+y+'" stroke="#e8e4f0" stroke-width="1"/>';
@@ -28804,8 +28804,8 @@ function runFinancialTests() {
       var _clic = opts.clicavel && opts.chaves && opts.chaves[q] <= _mesAtual;
       s += '<rect class="vgh" x="'+(mL+bw*q).toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+(H-mT-6)+'" onmousemove="window._vgTip(event,\''+vgId+'\','+q+')" onmouseleave="window._vgOut(\''+vgId+'\')" onclick="window._vgClick(event,\''+vgId+'\','+q+')"'+(_clic?' style="cursor:pointer"':'')+'/>';
     }
-    s += '</svg><div id="'+vgId+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div>';
-    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> '+(opts.ev?'Jogos':'Faturamento')+' (escala à esquerda)</span>'+(opts.ev?'<span><span style="display:inline-block;width:12px;height:12px;background:'+COR_EV+';border-radius:2px;vertical-align:-2px"></span> Eventos</span>':'')+'<span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(curto?' (em R$ mil)':'')+'</span>' : '')+'</div>';
+    s += '</svg><div id="'+vgId+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div>'+(opts.anos?'</div>':'');
+    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> '+(opts.ev?'Loja no shopping':'Faturamento')+' (escala à esquerda)</span>'+(opts.ev?'<span><span style="display:inline-block;width:12px;height:12px;background:'+COR_EV+';border-radius:2px;vertical-align:-2px"></span> Eventos</span>':'')+'<span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(curto?' (em R$ mil)':'')+'</span>' : '')+'</div>';
     return s;
   }
 
@@ -28818,6 +28818,7 @@ function runFinancialTests() {
     t.innerHTML = h; t.style.display = 'block';
     var box = t.parentNode.getBoundingClientRect(), x = ev.clientX-box.left+14, y = ev.clientY-box.top-10;
     if (x+t.offsetWidth > box.width) x = ev.clientX-box.left-t.offsetWidth-14;
+    y = Math.min(y, box.height-t.offsetHeight-2);   // [v155] não sai do quadro
     t.style.left = Math.max(0,x)+'px'; t.style.top = Math.max(0,y)+'px';
   };
   window._vgOut = function(id){ var t = document.getElementById(id+'t'); if (t) t.style.display = 'none'; };
@@ -28843,8 +28844,14 @@ function runFinancialTests() {
   // Mês em andamento não entra na variação (mostra quanto falta para igualar o mês inteiro do outro ano).
   // Só mês contra mês: de janeiro a junho de 2026 a divisão por dia foi estimada na importação, então não comparar dia com dia.
   // Reverter: commit c256b88.
-  function _pct(a, b){ return b ? (a/b*100).toFixed(0)+'%' : '—'; }
-  function _faltaTxt(a, b, f, rot){ return !b ? 'sem dados em '+rot : (a>=b ? 'já passou '+rot+' em '+f(a-b) : _pct(a,b)+' de '+rot+' inteiro · faltam '+f(b-a)); }
+  // [v155 — 01/01/2027] Loja no shopping x eventos separados, meta junto de 2026 e 2027. Reverter: commit a82e3ea.
+  function _pct(a, b){ return b ? (a<b ? Math.min(99, Math.floor(a/b*100)) : Math.round(a/b*100))+'%' : '—'; }
+  function _m0(v){ return 'R$ '+Math.round(v).toLocaleString('pt-BR'); }
+  function _evNome(v){
+    var nome = String(v.desc||v.descricao||'').replace(/^(Evento[:\s]+)+/i,'').replace(/\s*\((parcial|quitação)\)\s*$/,'');
+    if (!nome) { var e=(DB.eventos||[]).find(function(x){ return String(x.id)===String(v.eventoId); }); nome = (e && (e.nome||e.titulo||e.cliente)) || 'Evento'; }
+    return nome;
+  }
   function _comparativoHtml(vendas, unid){
     var hj = _hj(), mesHj = hj.slice(0,7), anoHj = +hj.slice(0,4);
     var tem = {}; vendas.forEach(function(v){ var y=+String(v.data).slice(0,4); if (y>2000 && y<=anoHj) tem[y]=1; }); tem[anoHj]=1;
@@ -28852,52 +28859,68 @@ function runFinancialTests() {
     if (anos.length<2) return '';
     var A = anos.indexOf(window._vgAnoA)>=0 ? window._vgAnoA : anos[0];
     var B = (anos.indexOf(window._vgAnoB)>=0 && window._vgAnoB!==A) ? window._vgAnoB : (anos.filter(function(y){ return y<A; })[0] || anos.filter(function(y){ return y!==A; })[0]);
-    var modo = window._vgCmp==='jog' ? 'jog' : 'fat', semEv = !!window._vgSemEv;
-    var f = modo==='fat' ? _moeda : function(v){ return Math.round(v).toLocaleString('pt-BR'); };
-    var nome = modo==='fat' ? 'Faturamento' : 'Jogadores';
+    var MODOS = { fat:'Tudo', loja:'Loja no shopping', ev:'Eventos', jog:'Jogadores' };
+    var modo = MODOS[window._vgCmp] ? window._vgCmp : 'fat';
+    var f = modo==='jog' ? function(v){ return Math.round(v).toLocaleString('pt-BR'); } : _m0;
     var g = _agrupa(vendas, 7);
-    function ser(y){ return MESES.map(function(_, i){ var o=g[y+'-'+String(i+1).padStart(2,'0')]; return !o ? 0 : modo==='jog' ? o.jog : +(o.fat-(semEv?o.ev:0)).toFixed(2); }); }
-    function est(y, i){ var m=y+'-'+String(i+1).padStart(2,'0'); return m<mesHj ? 'ok' : m===mesHj ? 'and' : 'fut'; }
+    function ch(y, i){ return y+'-'+String(i+1).padStart(2,'0'); }
+    function ser(y){ return MESES.map(function(_, i){ var o=g[ch(y,i)]; return !o ? 0 : modo==='jog' ? o.jog : +(modo==='ev' ? o.ev : modo==='loja' ? o.fat-o.ev : o.fat).toFixed(2); }); }
+    function est(y, i){ var m=ch(y,i); return m<mesHj ? 'ok' : m===mesHj ? 'and' : 'fut'; }
     var sa=ser(A), sb=ser(B), soma=function(l){ return l.reduce(function(t,v){ return t+v; },0); };
+    var metas = MESES.map(function(_, i){ return modo==='fat' ? _meta(ch(A,i), unid) : 0; }), temMeta = metas.some(function(x){ return x; });
     var fech = MESES.map(function(_, i){ return i; }).filter(function(i){ return est(A,i)==='ok' && est(B,i)==='ok'; });
     var fa = soma(fech.map(function(i){ return sa[i]; })), fb = soma(fech.map(function(i){ return sb[i]; }));
     var dif = function(a,b){ return (a>=b?'+ ':'− ')+f(Math.abs(a-b)); };
-    var ts=soma(sa), tb=soma(sb), cx='';
-    if (A===anoHj) {
-      var k=+hj.slice(5,7)-1, resta=new Date(anoHj,k+1,0).getDate()-(+hj.slice(8,10))+1, falta=sb[k]-sa[k];
-      cx += _caixa(MESES_L[k]+' de '+A+' (até hoje)', f(sa[k]), sb[k] ? _pct(sa[k],sb[k])+' de '+MESES_L[k]+' de '+B+' ('+f(sb[k])+')' : 'sem dados em '+MESES[k]+'/'+B);
-      if (sb[k]) cx += falta>0 ? _caixa('Falta para igualar '+MESES[k]+'/'+B, f(falta), 'cerca de '+f(modo==='jog'?Math.ceil(falta/resta):falta/resta)+' por dia até o fim do mês') : _caixa('Passou '+MESES[k]+'/'+B+' em', f(-falta), 'mês já superado');
-    } else cx += _caixa('Total de '+A, f(ts), 'de janeiro a dezembro');
-    cx += _caixa('Acumulado de '+A, f(ts), B+' inteiro: '+f(tb));
-    if (A!==anoHj) cx = _caixa('Total de '+A, f(ts), B===anoHj ? 'ano completo' : B+': '+f(tb));
-    if (fech.length) cx += _caixa('Meses já fechados', _var(fa,fb), f(fa)+' em '+A+' x '+f(fb)+' em '+B);
-    var max = Math.max.apply(null, sa.concat(sb,[1])), W=760, H=230, mL=58, mT=14, mB=26, pw=W-mL-8, ph=H-mT-mB, bw=pw/12, s='';
+    var ts=soma(sa), tb=soma(sb), tm=soma(metas);
+    var rotM = modo==='fat' ? 'Loja no shopping + eventos' : MODOS[modo];
+    var cx = _caixa(A+(A===anoHj?' até hoje':' inteiro'), f(ts), rotM)+_caixa(B+(B===anoHj?' até hoje':' inteiro'), f(tb), rotM);
+    if (temMeta) cx += _caixa('Meta do ano de '+A, f(tm), _pct(ts,tm)+' atingido');
+    if (fech.length && fech.length<12) cx += _caixa('Só os meses já fechados', _var(fa,fb), f(fa)+' em '+A+' x '+f(fb)+' em '+B);
+    var max = Math.max.apply(null, sa.concat(sb,metas,[1])), W=760, H=236, mL=58, mT=20, mB=26, pw=W-mL-8, ph=H-mT-mB, bw=pw/12, s='';
     var p10=Math.pow(10,Math.floor(Math.log10(max))), r=max/p10; max=(r<=1?1:r<=2?2:r<=4?4:r<=6?6:r<=8?8:10)*p10;
-    for (var q=0;q<=4;q++){ var y=mT+ph-ph*q/4; s+='<line x1="'+mL+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="#e8e4f0"/><text x="'+(mL-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="#6b6280">'+(modo==='fat'?_moedaK(max*q/4):Math.round(max*q/4).toLocaleString('pt-BR'))+'</text>'; }
+    for (var q=0;q<=4;q++){ var y=mT+ph-ph*q/4; s+='<line x1="'+mL+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="#e8e4f0"/><text x="'+(mL-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="#6b6280">'+(modo!=='jog'?_moedaK(max*q/4):Math.round(max*q/4).toLocaleString('pt-BR'))+'</text>'; }
     for (var i=0;i<12;i++){ var x=mL+bw*i, hb=ph*Math.max(0,sb[i])/max, ha=ph*Math.max(0,sa[i])/max;
-      s+='<g><title>'+_e(MESES_L[i]+'\n'+B+': '+(est(B,i)==='fut'?'ainda não começou':f(sb[i]))+'\n'+A+': '+(est(A,i)==='fut'?'ainda não começou':f(sa[i])+(est(A,i)==='and'?' (até hoje)':'')))+'</title><rect x="'+x.toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="#fff" fill-opacity="0"/>'+
-        '<rect x="'+(x+bw*.14).toFixed(1)+'" y="'+(mT+ph-hb).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+hb.toFixed(1)+'" rx="2" fill="'+COR_JOG+'"/><rect x="'+(x+bw*.52).toFixed(1)+'" y="'+(mT+ph-ha).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+ha.toFixed(1)+'" rx="2" fill="'+COR_FAT+'"/></g>'+
-        '<text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="#555">'+MESES[i]+'</text>'; }
-    var bt = function(id, rot){ var on=modo===id; return '<button type="button" aria-pressed="'+on+'" onclick="window._vgCmp=\''+id+'\';renderPage()" style="padding:8px 14px;border-radius:8px;border:1px solid '+COR_FAT+';background:'+(on?COR_FAT:'#fff')+';color:'+(on?'#fff':COR_FAT)+';font-weight:700;font-size:13px;cursor:pointer">'+rot+'</button>'; };
+      s+='<g><title>'+_e(MESES_L[i]+'\n'+B+': '+(est(B,i)==='fut'?'ainda não começou':f(sb[i]))+'\n'+A+': '+(est(A,i)==='fut'?'ainda não começou':f(sa[i])+(est(A,i)==='and'?' (até hoje)':''))+(metas[i]?'\nMeta de '+A+': '+f(metas[i]):''))+'</title><rect x="'+x.toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="#fff" fill-opacity="0"/>'+
+        '<rect x="'+(x+bw*.14).toFixed(1)+'" y="'+(mT+ph-hb).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+hb.toFixed(1)+'" rx="2" fill="'+COR_JOG+'"/><rect x="'+(x+bw*.52).toFixed(1)+'" y="'+(mT+ph-ha).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+ha.toFixed(1)+'" rx="2" fill="'+COR_FAT+'"/>';
+      if (metas[i]) { var my=mT+ph-ph*metas[i]/max; s+='<line x1="'+(x+bw*.08).toFixed(1)+'" x2="'+(x+bw*.92).toFixed(1)+'" y1="'+my.toFixed(1)+'" y2="'+my.toFixed(1)+'" stroke="'+COR_META+'" stroke-width="2.5" stroke-dasharray="6 4"/><text x="'+(x+bw/2).toFixed(1)+'" y="'+(my-5).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+COR_META+'">'+_vgNum(metas[i])+'</text>'; }
+      s+='</g><text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="#555">'+MESES[i]+'</text>'; }
+    var bt = function(id){ var on=modo===id; return '<button type="button" aria-pressed="'+on+'" onclick="window._vgCmp=\''+id+'\';renderPage()" style="padding:8px 14px;border-radius:8px;border:1px solid '+COR_FAT+';background:'+(on?COR_FAT:'#fff')+';color:'+(on?'#fff':COR_FAT)+';font-weight:700;font-size:13px;cursor:pointer">'+MODOS[id]+'</button>'; };
     var sel = function(v, at, rot){ return '<select class="fx-in" style="width:auto;min-width:84px" aria-label="'+rot+'" onchange="window.'+v+'=+this.value;renderPage()">'+anos.map(function(y){ return '<option value="'+y+'"'+(y===at?' selected':'')+(v==='_vgAnoB'&&y===A?' disabled':'')+'>'+y+'</option>'; }).join('')+'</select>'; };
     var leg = function(c,t){ return '<span><span style="display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;background:'+c+'"></span> '+t+'</span>'; };
-    // "Todas as unidades": avisa quando uma unidade vendeu no ano B e não vendeu no ano A (ex.: Aracaju fechada)
+    // "Todas as unidades": avisa quando uma unidade teve jogos no ano B e está parada no ano A (ex.: Aracaju fechada)
     var aviso='';
-    if (!unid) { var ua={}, ub={}; vendas.forEach(function(v){ var y=+String(v.data).slice(0,4); if (y===A) ua[v.unidadeId]=1; if (y===B) ub[v.unidadeId]=1; });
+    if (!unid) { var ua={}, ub={}, d60=new Date(+hj.slice(0,4), +hj.slice(5,7)-1, +hj.slice(8,10)-60), c60=d60.getFullYear()+'-'+String(d60.getMonth()+1).padStart(2,'0')+'-'+String(d60.getDate()).padStart(2,'0');
+      vendas.forEach(function(v){ if (_ehEv(v)) return; var y=+String(v.data).slice(0,4); if (y===A || (A===anoHj && String(v.data)>=c60)) ua[v.unidadeId]=1; if (y===B) ub[v.unidadeId]=1; });
       var so=Object.keys(ub).filter(function(u){ return !ua[u]; }).map(_nomeUnid);
-      if (so.length && Object.keys(ua).length) aviso='<div style="font-size:12px;color:#b45309;margin:0 0 10px">⚠️ '+_e(so.join(', '))+' tem vendas em '+B+' e nenhuma em '+A+'. Para comparar de igual para igual, escolha uma unidade no alto da tela.</div>'; }
+      if (so.length) aviso='<div style="font-size:12px;color:#b45309;margin:0 0 10px">⚠️ '+_e(so.join(', '))+' vendeu em '+B+' e está sem jogos em '+A+'. Para comparar de igual para igual, escolha uma unidade no alto da tela.</div>'; }
+    var falta = function(i){ var d=metas[i]-sa[i]; if (!metas[i] || est(A,i)==='fut') return '—'; return d>0 ? '<span style="color:#b91c1c;font-weight:700">'+(est(A,i)==='ok'?'faltaram ':'faltam ')+f(d)+'</span>' : '<span style="color:#15803d;font-weight:700">passou '+f(-d)+'</span>'; };
+    var nw='<td style="white-space:nowrap">';
     return '<div class="card" id="vgComparativo" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="ct" style="margin:0">Comparativo ano a ano</div>'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+sel('_vgAnoA',A,'Ano')+'<span style="font-size:12px;color:#6b6280">comparado com</span>'+sel('_vgAnoB',B,'Comparar com')+bt('fat','Faturamento')+bt('jog','Jogadores')+'</div></div>'+
-      (modo==='fat' ? '<label style="display:inline-flex;gap:7px;align-items:center;font-size:12px;color:#555;margin-bottom:10px;cursor:pointer"><input type="checkbox" style="width:auto"'+(semEv?'':' checked')+' onchange="window._vgSemEv=!this.checked;renderPage()"> Contar eventos no faturamento</label>' : '')+aviso+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+sel('_vgAnoA',A,'Ano')+'<span style="font-size:12px;color:#6b6280">comparado com</span>'+sel('_vgAnoB',B,'Comparar com')+'</div></div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+bt('fat')+bt('loja')+bt('ev')+bt('jog')+'</div>'+aviso+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+cx+'</div>'+
-      '<div style="display:flex;gap:16px;font-size:12px;color:#555;margin-bottom:4px">'+leg(COR_JOG,B)+leg(COR_FAT,A)+'</div>'+
-      '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="'+nome+' por mês, '+A+' comparado com '+B+'">'+s+'</svg>'+
-      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>'+B+'</th><th>'+A+'</th><th>Diferença</th><th>Variação</th></tr></thead><tbody>'+
-      MESES_L.map(function(m,i){ var ea=est(A,i), eb=est(B,i), ok=ea==='ok'&&eb==='ok';
-        return '<tr><td>'+m+'</td><td>'+(eb==='fut'?'—':f(sb[i]))+'</td><td>'+(ea==='fut'?'—':f(sa[i]))+'</td><td style="white-space:nowrap">'+(ok&&(sa[i]||sb[i])?dif(sa[i],sb[i]):(ea==='and'||eb==='and')?'em andamento':'—')+'</td><td>'+(ok?_var(sa[i],sb[i]):'—')+'</td></tr>'; }).join('')+
-      '<tr style="font-weight:700"><td>Total do ano</td><td>'+f(tb)+'</td><td>'+f(ts)+'</td><td></td><td></td></tr>'+
-      (fech.length && fech.length<12 ? '<tr style="font-weight:700"><td>Só meses fechados</td><td>'+f(fb)+'</td><td>'+f(fa)+'</td><td style="white-space:nowrap">'+dif(fa,fb)+'</td><td>'+_var(fa,fb)+'</td></tr>' : '')+
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#555;margin-bottom:4px">'+leg(COR_JOG,B)+leg(COR_FAT,A)+(temMeta?'<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de '+A+' (em R$ mil)</span>':'')+'</div>'+
+      '<div style="overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:620px;height:auto;display:block" role="img" aria-label="'+MODOS[modo]+' por mês, '+A+' comparado com '+B+'">'+s+'</svg></div>'+
+      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:13px"><thead><tr><th>Mês</th><th>'+B+'</th><th>'+A+'</th>'+(temMeta?'<th>Meta de '+A+'</th><th>Falta para a meta</th>':'<th>Diferença</th>')+'<th>'+A+' x '+B+'</th></tr></thead><tbody>'+
+      MESES_L.map(function(m,i){ var ea=est(A,i), eb=est(B,i), ok=ea==='ok'&&eb==='ok', and=ea==='and'||eb==='and';
+        return '<tr><td>'+m+'</td>'+nw+(eb==='fut'?'—':f(sb[i]))+'</td>'+nw+(ea==='fut'?'—':f(sa[i]))+'</td>'+(temMeta ? nw+(metas[i]?f(metas[i]):'—')+'</td>'+nw+falta(i)+'</td>' : nw+(ok&&(sa[i]||sb[i])?dif(sa[i],sb[i]):'—')+'</td>')+nw+(ok?_var(sa[i],sb[i]):and?'em andamento':'—')+'</td></tr>'; }).join('')+
+      '<tr style="font-weight:700"><td>Total</td>'+nw+f(tb)+'</td>'+nw+f(ts)+'</td>'+(temMeta?nw+f(tm)+'</td><td></td>':'<td></td>')+'<td></td></tr>'+
       '</tbody></table></div></div>';
+  }
+
+  // [v155] Mês a mês com a loja no shopping e os eventos em colunas separadas, de janeiro em diante, com o total de cada ano
+  function _tabelaMeses(vendas, meses, porMes, mesHoje, unid){
+    var ev = {}; vendas.filter(_ehEv).forEach(function(v){ var k=String(v.data).slice(0,7), n=_evNome(v); (ev[k]=ev[k]||[]).indexOf(n)<0 && ev[k].push(n); });
+    var td = function(t, b){ return '<td style="white-space:nowrap'+(b?';font-weight:700':'')+'">'+t+'</td>'; }, h='', ac=null;
+    var lin = function(rot, o, tot){ return '<tr'+(tot?' style="font-weight:700;background:#f3f0f8"':'')+'><td>'+rot+'</td>'+td(_moeda(o.fat-o.ev))+'<td>'+(o.ev?_moeda(o.ev):'—')+(o.nomes?'<div style="font-size:11px;color:#6b6280;font-weight:400">'+_e(o.nomes)+'</div>':'')+'</td>'+td(_moeda(o.fat),1)+td(o.jog.toLocaleString('pt-BR'))+td(o.qtd.toLocaleString('pt-BR'))+'</tr>'; };
+    meses.filter(function(m){ return m<=mesHoje; }).forEach(function(m){
+      var y=m.slice(0,4), o=porMes[m]||{fat:0,ev:0,jog:0,qtd:0};
+      if (ac && ac.y!==y) { h += lin('Total de '+ac.y, ac, 1); ac=null; }
+      ac = ac || {y:y,fat:0,ev:0,jog:0,qtd:0}; ['fat','ev','jog','qtd'].forEach(function(k){ ac[k]+=o[k]; });
+      h += lin(MESES_L[+m.slice(5,7)-1]+' de '+y+(m===mesHoje?' (até hoje)':''), {fat:o.fat,ev:o.ev,jog:o.jog,qtd:o.qtd,nomes:(ev[m]||[]).join(', ')});
+    });
+    if (ac) h += lin('Total de '+ac.y+(ac.y===mesHoje.slice(0,4)?' (até hoje)':''), ac, 1);
+    return '<div style="overflow-x:auto;margin-top:12px"><table class="fx-tb" id="vgMeses" style="width:100%;font-size:13px"><thead><tr><th>Mês</th><th>Loja no shopping</th><th>Eventos</th><th>Total</th><th>Jogadores</th><th>Jogos</th></tr></thead><tbody>'+h+'</tbody></table></div>';
   }
 
   function rVendasGrafico(){
@@ -28907,7 +28930,8 @@ function runFinancialTests() {
     var unid = window._vgUnid;
     var hj = _hj(), mesHoje = hj.slice(0,7);
     var mes = window._vgMes || mesHoje;
-    var vendas = _vendas(unid);
+    var vendas = _vendas(unid), futuras = vendas.filter(function(v){ return String(v.data).slice(0,10)>hj; }).length;
+    if (futuras) vendas = vendas.filter(function(v){ return String(v.data).slice(0,10)<=hj; });   // [v155] data futura não entra em "até hoje"
     window._vgDados = {};
     var porMes = _agrupa(vendas, 7), porDia = _agrupa(vendas, 10);
 
@@ -28916,14 +28940,13 @@ function runFinancialTests() {
     // [v154 — 01/01/2027] começa sempre em janeiro do ano anterior (antes: janela de 12 meses, que ia perdendo os meses do ano passado). Ponto de retorno: e02ba04.
     var anoIni = Math.min(+mesHoje.slice(0,4)-1, +mes.slice(0,4)), fimJan = (anoIni+1 < +mesHoje.slice(0,4)) ? (anoIni+1)+'-12' : mesHoje;
     var meses = []; for (var mi = anoIni+'-01'; mi <= fimJan; mi = _somaMes(mi, 1)) meses.push(mi);
-    for (var f=1; f<=12; f++){ var mf=_somaMes(fimJan, f); if (_meta(mf)) meses.push(mf); else break; }   // [v114] mostra os próximos meses que têm meta
+    if (fimJan===mesHoje) for (var f=1; f<=12; f++){ var mf=_somaMes(fimJan, f); if (_meta(mf)) meses.push(mf); else break; }   // [v114] mostra os próximos meses que têm meta
     var gm = meses.map(function(m){ return porMes[m] || {fat:0,jog:0,qtd:0}; });
-    var at0 = !porMes[mesHoje];   // [v154] mês atual ainda sem venda: a linha de jogadores não despenca até o zero
+    var at0 = meses.indexOf(mesHoje)>=0 && !porMes[mesHoje];   // [v154] mês atual ainda sem venda: a linha de jogadores não despenca até o zero
 
     var at = porMes[mes] || {fat:0,jog:0,qtd:0};
     var ant = porMes[_somaMes(mes,-1)] || {fat:0,jog:0,qtd:0};
     var ano = porMes[_somaMes(mes,-12)] || {fat:0,jog:0,qtd:0};
-    var ticketJog = at.jog ? at.fat/at.jog : 0, grupo = at.qtd ? at.jog/at.qtd : 0;
     var parcial = (mes===mesHoje) ? ' (até hoje)' : '';
 
     // Dia a dia do mês escolhido
@@ -28951,26 +28974,27 @@ function runFinancialTests() {
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+selU+selM+'</div></div>';
 
     var metaMes = _meta(mes, unid), temMeta = meses.some(function(m){ return _meta(m, unid); });   // [v151] sem unidade = todas somadas
+    // [v155] resumo do mês: total, de onde veio (loja no shopping x eventos), quanto falta para a meta e jogadores
+    var evM = at.ev||0, falta = metaMes-at.fat, nMes = MESES_L[+mes.slice(5,7)-1], resta = new Date(+mes.slice(0,4), +mes.slice(5,7), 0).getDate()-(+hj.slice(8,10))+1;
+    var antAno = _mesRot(_somaMes(mes,-12)), nomesEv = vendas.filter(function(v){ return _ehEv(v) && String(v.data).slice(0,7)===mes; }).map(_evNome).filter(function(x,i,l){ return l.indexOf(x)===i; }).join(', ');
+    if (futuras) h += '<div style="font-size:13px;color:#b45309;margin-bottom:10px">⚠️ '+futuras+' venda(s) com data futura não entraram nesta tela. Confira a data em Vendas.</div>';
     h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+
-      (metaMes ? _caixa('Meta do mês', _moeda(metaMes), (at.fat/metaMes*100).toFixed(0)+'% atingido · faltam '+_moeda(Math.max(0, metaMes-at.fat))) : '')+
-      _caixa('Faturamento'+parcial, _moeda(at.fat), parcial ? _faltaTxt(at.fat, ano.fat, _moeda, _mesRot(_somaMes(mes,-12))) : 'vs mês anterior '+_var(at.fat, ant.fat)+' · vs '+_mesRot(_somaMes(mes,-12))+' '+_var(at.fat, ano.fat))+
-      _caixa('Jogadores'+parcial, String(at.jog), parcial ? _faltaTxt(at.jog, ano.jog, String, _mesRot(_somaMes(mes,-12))) : 'vs mês anterior '+_var(at.jog, ant.jog)+' · vs '+_mesRot(_somaMes(mes,-12))+' '+_var(at.jog, ano.jog))+
-      _caixa('Jogos (vendas)', String(at.qtd), 'média de '+grupo.toFixed(1).replace('.',',')+' jogadores por jogo')+
-      _caixa('Valor médio por jogador', _moeda(ticketJog), 'mês anterior: '+_moeda(ant.jog?ant.fat/ant.jog:0))+
+      _caixa('Vendido em '+nMes+parcial, _moeda(at.fat), ano.fat ? antAno+': '+_moeda(ano.fat)+(parcial?'':' '+_var(at.fat, ano.fat)) : (parcial||!ant.fat?'':'vs mês anterior '+_var(at.fat, ant.fat)))+
+      _caixa('Loja no shopping', _moeda(at.fat-evM), at.qtd+(at.qtd===1?' jogo':' jogos'))+
+      _caixa('Eventos', _moeda(evM), nomesEv ? _e(nomesEv) : 'nenhum evento recebido no mês')+
+      (metaMes ? (falta>0 ? _caixa(parcial?'Falta para a meta':'Faltou para a meta', _moeda(falta), 'Meta de '+_m0(metaMes)+' · '+_pct(at.fat,metaMes)+' atingido'+(parcial?' · '+_m0(falta/resta)+' por dia':'')) : _caixa('Passou a meta em', _moeda(-falta), 'Meta de '+_m0(metaMes)+' · '+_pct(at.fat,metaMes))) : '')+
+      _caixa('Jogadores', at.jog.toLocaleString('pt-BR'), (at.jog ? _moeda((at.fat-evM)/at.jog)+' por jogador' : 'sem jogos ainda')+(ano.jog ? ' · '+antAno+': '+ano.jog.toLocaleString('pt-BR') : ''))+
       '</div>';
 
     h += _comparativoHtml(vendas, unid);   // [v150]
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">'+anoIni+' e '+(anoIni+1)+', mês a mês</div><div style="font-size:12px;color:#6b6280;margin:-4px 0 6px">Número em cima da barra: faturamento em R$ mil. Clique numa barra para ver de onde veio o valor.</div>'+
       _grafico(meses.map(function(m){ return MESES[+m.slice(5,7)-1]; }), gm.map(function(o){ return +o.fat.toFixed(2); }), gm.map(function(o){ return o.jog; }), {titulo:'Faturamento e jogadores — '+anoIni+' e '+(anoIni+1), anos:true, rotTip:meses.map(_mesLongo), destaque:meses.indexOf(mes), valores:true, clicavel:true, chaves:meses, qtd:gm.map(function(o){ return o.qtd; }), ev:gm.map(function(o){ return +(o.ev||0).toFixed(2); }), metas: temMeta ? meses.map(function(m){ return _meta(m, unid); }) : [], ate: meses.filter(function(m){ return m<=mesHoje; }).length, semPonto: at0})+_origemHtml(vendas, mes)+
-      '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:12px"><thead><tr><th>Mês</th><th>Faturamento</th>'+(temMeta?'<th>Meta</th>':'')+'<th>Jogadores</th><th>Jogos</th><th>Variação do faturamento</th></tr></thead><tbody>'+
-      meses.map(function(m, k){ var o=gm[k], p=k? gm[k-1] : (porMes[_somaMes(m,-1)]||{fat:0});
-        return '<tr><td>'+_mesRot(m)+'</td><td>'+_moeda(o.fat)+'</td>'+(temMeta?'<td>'+(_meta(m,unid)?_moeda(_meta(m,unid))+(o.fat?' ('+(o.fat/_meta(m,unid)*100).toFixed(0)+'%)':''):'—')+'</td>':'')+'<td>'+o.jog+'</td><td>'+o.qtd+'</td><td>'+(m===mesHoje ? 'em andamento' : m>mesHoje ? '—' : _var(o.fat, p.fat))+'</td></tr>'; }).reverse().join('')+
-      '</tbody></table></div></div>';
+      _tabelaMeses(vendas, meses, porMes, mesHoje, unid)+'</div>';
 
     h += '<div class="card" style="margin-bottom:14px"><div class="ct">Dia a dia — '+_mesLongo(mes)+'</div>'+
-      (dias.length ? _grafico(dias.map(function(d){ return d.slice(8); }), gd.map(function(o){ return +o.fat.toFixed(2); }), gd.map(function(o){ return o.jog; }), {titulo:'Dia a dia', qtd:gd.map(function(o){ return o.qtd; }), rotTip:dias.map(function(d){ return SEM[_diaSem(d)]+', '+d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4); })}) : '<div class="empty">Sem dias neste mês.</div>')+
-      (semVenda ? '<div style="font-size:12px;color:#b45309;margin-top:8px">⚠️ '+semVenda+' dia(s) sem nenhuma venda lançada neste mês. Se a loja abriu, as vendas desses dias ainda não foram lançadas.</div>' : '')+
+      (semVenda===dias.length ? '<div class="empty">Nenhuma venda lançada em '+_mesLongo(mes)+(parcial?' ainda':'')+'.</div>' : dias.length ? _grafico(dias.map(function(d){ return d.slice(8); }), gd.map(function(o){ return +o.fat.toFixed(2); }), gd.map(function(o){ return o.jog; }), {titulo:'Dia a dia', qtd:gd.map(function(o){ return o.qtd; }), rotTip:dias.map(function(d){ return SEM[_diaSem(d)]+', '+d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4); })}) : '<div class="empty">Sem dias neste mês.</div>')+
+      (semVenda && semVenda<dias.length ? '<div style="font-size:12px;color:#b45309;margin-top:8px">⚠️ '+semVenda+' dia(s) sem nenhuma venda lançada neste mês. Se a loja abriu, as vendas desses dias ainda não foram lançadas.</div>' : '')+
       '</div>';
 
     h += '<div class="card"><div class="ct">Média por dia da semana — '+_mesRot(_somaMes(mes,-11))+' a '+_mesRot(mes)+'</div>'+
@@ -29011,6 +29035,7 @@ function runFinancialTests() {
   console.log('🔒 [INTEGRIDADE v150] Comparativo ano a ano em Vendas e Jogadores (só leitura)');
   console.log('🔒 [INTEGRIDADE v153] Metas 2027: um degrau de R$ 25 mil acima de cada mês de 2026 (total e Salvador Norte)');
   console.log('🔒 [INTEGRIDADE v154] Gráfico começa em janeiro do ano anterior, com os dois anos separados');
+  console.log('🔒 [INTEGRIDADE v155] Loja no shopping e eventos separados; falta para a meta; meta no comparativo');
   console.log('🔒 [INTEGRIDADE v142] Clique no mês mostra de onde saiu o faturamento (jogos, eventos, dia a dia)');
   console.log('🔒 [INTEGRIDADE v114] Metas de faturamento 2027 no gráfico de Vendas e Jogadores');
 })();

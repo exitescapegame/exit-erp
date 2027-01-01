@@ -28681,10 +28681,9 @@ function runFinancialTests() {
   var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6', COR_META = '#C0392B', COR_EV = '#b9a3e3';
   // [v114] Metas de faturamento 2027 definidas pelo Tiago (08/12/2026), todas as unidades somadas.
   // Regra dele: "sempre a próxima linha" = próximo degrau de R$ 25 mil acima do faturamento do mesmo mês de 2026.
-  var METAS = { '2027-01':100000, '2027-02':75000, '2027-03':50000, '2027-04':50000, '2027-05':50000, '2027-06':25000,
-                '2027-07':50000, '2027-08':25000, '2027-09':25000, '2027-10':25000, '2027-11':50000, '2027-12':25000 };
-  // [v152 — 01/01/2027] Meta por unidade definida pelo Tiago: Salvador Norte R$ 70 mil em jan/2027. Dez/2027 (todas) segue provisório.
-  var METAS_UNID = { '2': { '2027-01':70000 } };
+  // [v153 — 01/01/2027] Regra aplicada a todos os meses, com 2026 fechado, no total e em Salvador Norte (jan/2027 de Salvador Norte = R$ 70 mil, valor dado pelo Tiago).
+  var METAS = { '2027-01':100000, '2027-02':75000, '2027-03':50000, '2027-04':50000, '2027-05':50000, '2027-06':25000, '2027-07':50000, '2027-08':25000, '2027-09':25000, '2027-10':50000, '2027-11':50000, '2027-12':50000 };
+  var METAS_UNID = { '2': { '2027-01':70000, '2027-02':50000, '2027-03':50000, '2027-04':50000, '2027-05':50000, '2027-06':25000, '2027-07':50000, '2027-08':25000, '2027-09':25000, '2027-10':25000, '2027-11':50000, '2027-12':50000 } };
   function _meta(m, u){ return (u ? (METAS_UNID[u]||{})[m] : METAS[m]) || 0; }
   function _hj(){ return (typeof hoje==='function') ? hoje() : new Date().toISOString().slice(0,10); }
   function _n(v){ var x = Number(v); return isFinite(x) ? x : 0; }
@@ -29002,7 +29001,7 @@ function runFinancialTests() {
   window.rVendasGrafico = rVendasGrafico;
   console.log('🔒 [INTEGRIDADE v111] Gráfico de Vendas e Jogadores (12 meses, dia a dia, dia da semana) ativo');
   console.log('🔒 [INTEGRIDADE v150] Comparativo ano a ano em Vendas e Jogadores (só leitura)');
-  console.log('🔒 [INTEGRIDADE v152] Meta por unidade (Salvador Norte: R$ 70 mil em jan/2027)');
+  console.log('🔒 [INTEGRIDADE v153] Metas 2027: um degrau de R$ 25 mil acima de cada mês de 2026 (total e Salvador Norte)');
   console.log('🔒 [INTEGRIDADE v142] Clique no mês mostra de onde saiu o faturamento (jogos, eventos, dia a dia)');
   console.log('🔒 [INTEGRIDADE v114] Metas de faturamento 2027 no gráfico de Vendas e Jogadores');
 })();

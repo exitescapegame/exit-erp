@@ -28700,6 +28700,7 @@ function runFinancialTests() {
 (function(){
   'use strict';
   var COR_FAT = '#4B2C82', COR_JOG = '#C4A55E', COR_ANT = '#cfc3e6', COR_META = '#C0392B', COR_EV = '#b9a3e3';
+  var COR_A1 = '#7a5bb5', COR_A2 = '#E7B928', COR_A2D = '#D19C0A', COR_A2E = '#F6DE97';   // [v160 — 01/01/2027] ano anterior em roxo, ano atual em amarelo (pedido do Tiago). Ponto de retorno: 6bca1fd
   // [v114] Metas de faturamento 2027 definidas pelo Tiago (08/12/2026), todas as unidades somadas.
   // Regra dele: "sempre a próxima linha" = próximo degrau de R$ 25 mil acima do faturamento do mesmo mês de 2026.
   // [v153 — 01/01/2027] Regra aplicada a todos os meses, com 2026 fechado, no total e em Salvador Norte (jan/2027 de Salvador Norte = R$ 70 mil, valor dado pelo Tiago).
@@ -28775,6 +28776,7 @@ function runFinancialTests() {
   // ── Gráfico SVG: barras (faturamento) + linha (jogadores) ──
   function _grafico(rotulos, fat, jog, opts){
     opts = opts || {};
+    var _ano2 = function(k){ return !!opts.anos && opts.chaves[k].slice(0,4)!==opts.chaves[0].slice(0,4); };   // [v160] 2º ano do gráfico em amarelo
     var curto = rotulos.length > 16, gira = curto && !opts.anos;   // [v114] muitos meses: rótulo inclinado para todos aparecerem · [v154] com opts.anos, meses na horizontal e o ano embaixo
     var W = 760, H = gira ? 320 : (opts.anos ? 316 : 300), mL = 58, mR = 46, mT = 18, mB = gira ? 60 : (opts.anos ? 50 : 40), vals = '';
     var n = rotulos.length, pw = W-mL-mR, ph = H-mT-mB;
@@ -28799,8 +28801,8 @@ function runFinancialTests() {
       var x0 = mL+bw*k, h = ph*fat[k]/maxF, bx = x0+bw*0.18, bwi = bw*0.64;
       var dest = opts.destaque!=null && k===opts.destaque;
       if (dest) s += '<rect x="'+x0.toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="#f3f0f8"/>';
-      s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="3" fill="'+(dest?COR_FAT:'#7a5bb5')+'"/>';
-      if (opts.ev && opts.ev[k]>0) { var hE = ph*opts.ev[k]/maxF; s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+hE.toFixed(1)+'" rx="3" fill="'+COR_EV+'"/>'; }   // [v142] parte de eventos
+      s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="3" fill="'+(_ano2(k)?(dest?COR_A2D:COR_A2):dest?COR_FAT:'#7a5bb5')+'"/>';
+      if (opts.ev && opts.ev[k]>0) { var hE = ph*opts.ev[k]/maxF; s += '<rect x="'+bx.toFixed(1)+'" y="'+(mT+ph-h).toFixed(1)+'" width="'+bwi.toFixed(1)+'" height="'+hE.toFixed(1)+'" rx="3" fill="'+(_ano2(k)?COR_A2E:COR_EV)+'"/>'; }   // [v142] parte de eventos
       if (opts.valores && fat[k]>0) vals += '<text style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" x="'+(x0+bw/2).toFixed(1)+'" y="'+(mT+ph-h-4).toFixed(1)+'" text-anchor="middle" font-size="9" font-weight="700" fill="'+COR_FAT+'">'+_vgNum(fat[k])+'</text>';
       var cx = x0+bw/2, cy = mT+ph-ph*jog[k]/maxJ; pts.push(cx.toFixed(1)+','+cy.toFixed(1));
       if (gira) s += '<text x="'+cx.toFixed(1)+'" y="'+(H-mB+14)+'" text-anchor="end" font-size="10" fill="#555" transform="rotate(-40 '+cx.toFixed(1)+' '+(H-mB+14)+')">'+_e(rotulos[k])+'</text>';
@@ -28812,6 +28814,7 @@ function runFinancialTests() {
       s += '<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(my-5).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+COR_META+'">'+(curto ? Math.round(mv/1000) : 'Meta '+_moedaK(mv))+'</text>';
     });
     if (opts.ate!=null) pts = pts.slice(0, opts.ate - (opts.semPonto ? 1 : 0));   // [v114] meses futuros: sem linha de jogadores
+    if (opts.anos) s += '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#fff" stroke-width="5.5" stroke-linejoin="round"/>';   // [v160] contorno: a linha aparece sobre a barra amarela
     s += '<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+COR_JOG+'" stroke-width="2.5" stroke-linejoin="round"/>';
     pts.forEach(function(p, k){ var c=p.split(','); s += '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="3.5" fill="#fff" stroke="'+COR_JOG+'" stroke-width="2"/>'; });
     s += vals;   // [v154] valores por cima da linha de jogadores, com contorno branco
@@ -28826,7 +28829,7 @@ function runFinancialTests() {
       s += '<rect class="vgh" x="'+(mL+bw*q).toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+(H-mT-6)+'" onmousemove="window._vgTip(event,\''+vgId+'\','+q+')" onmouseleave="window._vgOut(\''+vgId+'\')" onclick="window._vgClick(event,\''+vgId+'\','+q+')"'+(_clic?' style="cursor:pointer"':'')+'/>';
     }
     s += '</svg><div id="'+vgId+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div>'+(opts.anos?'</div>':'');
-    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> '+(opts.ev?'Loja no shopping':'Faturamento')+' (escala à esquerda)</span>'+(opts.ev?'<span><span style="display:inline-block;width:12px;height:12px;background:'+COR_EV+';border-radius:2px;vertical-align:-2px"></span> Eventos</span>':'')+'<span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(curto?' (em R$ mil)':'')+'</span>' : '')+'</div>';
+    s += '<div style="display:flex;gap:16px;font-size:11px;color:#555;margin-top:4px;flex-wrap:wrap">'+(opts.anos ? '<span><span style="display:inline-block;width:12px;height:12px;background:'+COR_A1+';border-radius:2px;vertical-align:-2px"></span> '+opts.chaves[0].slice(0,4)+'</span><span><span style="display:inline-block;width:12px;height:12px;background:'+COR_A2+';border-radius:2px;vertical-align:-2px"></span> '+opts.chaves[n-1].slice(0,4)+'</span><span><span style="display:inline-block;width:12px;height:12px;background:'+COR_EV+';border-radius:2px;vertical-align:-2px"></span> Eventos '+opts.chaves[0].slice(0,4)+'</span><span><span style="display:inline-block;width:12px;height:12px;background:'+COR_A2E+';border-radius:2px;vertical-align:-2px"></span> Eventos '+opts.chaves[n-1].slice(0,4)+'</span>' : '<span><span style="display:inline-block;width:12px;height:12px;background:#7a5bb5;border-radius:2px;vertical-align:-2px"></span> '+(opts.ev?'Loja no shopping':'Faturamento')+' (escala à esquerda)</span>'+(opts.ev?'<span><span style="display:inline-block;width:12px;height:12px;background:'+COR_EV+';border-radius:2px;vertical-align:-2px"></span> Eventos</span>':''))+'<span><span style="display:inline-block;width:14px;height:3px;background:'+COR_JOG+';vertical-align:3px"></span> Jogadores (escala à direita)</span>'+(metas.some(function(x){return x;}) ? '<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de faturamento'+(curto?' (em R$ mil)':'')+'</span>' : '')+'</div>';
     return s;
   }
 
@@ -28902,7 +28905,7 @@ function runFinancialTests() {
     for (var q=0;q<=4;q++){ var y=mT+ph-ph*q/4; s+='<line x1="'+mL+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="#e8e4f0"/><text x="'+(mL-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="#6b6280">'+(modo!=='jog'?_moedaK(max*q/4):Math.round(max*q/4).toLocaleString('pt-BR'))+'</text>'; }
     for (var i=0;i<12;i++){ var x=mL+bw*i, hb=ph*Math.max(0,sb[i])/max, ha=ph*Math.max(0,sa[i])/max;
       s+='<g><title>'+_e(MESES_L[i]+'\n'+B+': '+(est(B,i)==='fut'?'ainda não começou':f(sb[i]))+'\n'+A+': '+(est(A,i)==='fut'?'ainda não começou':f(sa[i])+(est(A,i)==='and'?' (até hoje)':''))+(metas[i]?'\nMeta de '+A+': '+f(metas[i]):''))+'</title><rect x="'+x.toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+ph+'" fill="#fff" fill-opacity="0"/>'+
-        '<rect x="'+(x+bw*.14).toFixed(1)+'" y="'+(mT+ph-hb).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+hb.toFixed(1)+'" rx="2" fill="'+COR_JOG+'"/><rect x="'+(x+bw*.52).toFixed(1)+'" y="'+(mT+ph-ha).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+ha.toFixed(1)+'" rx="2" fill="'+COR_FAT+'"/>';
+        '<rect x="'+(x+bw*.14).toFixed(1)+'" y="'+(mT+ph-hb).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+hb.toFixed(1)+'" rx="2" fill="'+COR_A1+'"/><rect x="'+(x+bw*.52).toFixed(1)+'" y="'+(mT+ph-ha).toFixed(1)+'" width="'+(bw*.34).toFixed(1)+'" height="'+ha.toFixed(1)+'" rx="2" fill="'+COR_A2+'"/>';
       if (metas[i]) { var my=mT+ph-ph*metas[i]/max; s+='<line x1="'+(x+bw*.08).toFixed(1)+'" x2="'+(x+bw*.92).toFixed(1)+'" y1="'+my.toFixed(1)+'" y2="'+my.toFixed(1)+'" stroke="'+COR_META+'" stroke-width="2.5" stroke-dasharray="6 4"/><text x="'+(x+bw/2).toFixed(1)+'" y="'+(my-5).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+COR_META+'">'+_vgNum(metas[i])+'</text>'; }
       s+='</g><text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="#555">'+MESES[i]+'</text>'; }
     var bt = function(id){ var on=modo===id; return '<button type="button" aria-pressed="'+on+'" onclick="window._vgCmp=\''+id+'\';renderPage()" style="padding:8px 14px;border-radius:8px;border:1px solid '+COR_FAT+';background:'+(on?COR_FAT:'#fff')+';color:'+(on?'#fff':COR_FAT)+';font-weight:700;font-size:13px;cursor:pointer">'+MODOS[id]+'</button>'; };
@@ -28920,7 +28923,7 @@ function runFinancialTests() {
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+sel('_vgAnoA',A,'Ano')+'<span style="font-size:12px;color:#6b6280">comparado com</span>'+sel('_vgAnoB',B,'Comparar com')+'</div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+bt('fat')+bt('loja')+bt('ev')+bt('jog')+'</div>'+aviso+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+cx+'</div>'+
-      '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#555;margin-bottom:4px">'+leg(COR_JOG,B)+leg(COR_FAT,A)+(temMeta?'<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de '+A+' (em R$ mil)</span>':'')+'</div>'+
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#555;margin-bottom:4px">'+leg(COR_A1,B)+leg(COR_A2,A)+(temMeta?'<span><span style="display:inline-block;width:16px;border-top:2.5px dashed '+COR_META+';vertical-align:3px"></span> Meta de '+A+' (em R$ mil)</span>':'')+'</div>'+
       '<div style="overflow-x:auto"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;min-width:620px;height:auto;display:block" role="img" aria-label="'+MODOS[modo]+' por mês, '+A+' comparado com '+B+'">'+s+'</svg></div>'+
       '<div style="overflow-x:auto;margin-top:10px"><table class="fx-tb" style="width:100%;font-size:13px"><thead><tr><th>Mês</th><th>'+B+'</th><th>'+A+'</th>'+(temMeta?'<th>Meta de '+A+'</th><th>Falta para a meta</th>':'<th>Diferença</th>')+'<th>'+A+' x '+B+'</th></tr></thead><tbody>'+
       MESES_L.map(function(m,i){ var ea=est(A,i), eb=est(B,i), ok=ea==='ok'&&eb==='ok', and=ea==='and'||eb==='and';

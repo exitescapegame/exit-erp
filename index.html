@@ -29081,7 +29081,7 @@ function runFinancialTests() {
   function _iso(x){ return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
   function _mais(d,n){ var x=_dt(d); x.setDate(x.getDate()+n); return _iso(x); }
   function _dif(a,b){ return Math.round((_dt(b)-_dt(a))/864e5); }
-  function _r(v){ return 'R$ '+Math.round(v).toLocaleString('pt-BR'); }
+  function _r(v){ return fM(_cent(v)); }   // [v158] valor exato, com centavos: igual ao aviso do Keyo
   function _dm(d){ return d.slice(8,10)+'/'+d.slice(5,7); }
   function _cent(v){ return Math.round(v*100)/100; }
 
@@ -29099,7 +29099,7 @@ function runFinancialTests() {
       .filter(function(x){ return x.d>=INI; }).sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:a.o-b.o; }).forEach(function(x){ g=Math.max(0,g+x.v); });
     var vh=_loja(vendas,hj,hj), jog=vendas.reduce(function(t,v){ return (String(v.data||'').slice(0,10)===hj && String(v.unidadeId)===UNID && v.tipo!=='evento' && !/^cancelad/.test(v.status||'')) ? t+_n(v.qtdJogadores) : t; },0);
     var m=hj.slice(0,7), ar=_arDia(hj), parte=_cent(vh*PCT), imp=_cent(vh*IMP), vm=_loja(vendas,m+'-01',hj);
-    return {prox:_mais(m+'-28',5).slice(0,7), venda:vh, jogadores:jog, parte:parte, imp:imp, ar:ar, dia:_cent(parte+imp+ar), falta:Math.max(0,_cent(alvo-tirou)), guardado:_cent(g), precisa:_cent(Math.max(MINIMO,vm*PCT)+AR+vm*IMP)};
+    return {prox:_mais(m+'-28',5).slice(0,7), venda:vh, jogadores:jog, parte:parte, imp:imp, ar:ar, dia:_cent(parte+imp+ar), falta:Math.max(0,_cent(alvo-tirou)), tirouHoje:_cent(rs.filter(function(r){ return r.data===hj; }).reduce(function(t,r){ return t+_n(r.valor); },0)), guardado:_cent(g), precisa:_cent(Math.max(MINIMO,vm*PCT)+AR+vm*IMP)};
   }
   window._rtPlano=plano;
   // [v157] Reserva dia a dia para o Fluxo de Caixa. g = guardar no dia; u = pago com o dinheiro guardado (shopping e DAS, a partir de fev/2027); ok = já separado.
@@ -29145,14 +29145,14 @@ function runFinancialTests() {
     var h=_hj(), p=plano(h, DB.vendas||[], DB.contasPagar||[], window._RT), x='';
     x+='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap"><div style="flex:1;min-width:230px"><div style="font-size:13px;font-weight:700;color:#6b6280">🔔 Guardar para '+MES[+p.prox.slice(5,7)-1]+': shopping e imposto</div>'+
       (p.falta<=0 ? '<div style="font-size:24px;font-weight:800;color:#15803d">Hoje já está separado</div>'
-        : '<div style="font-size:28px;font-weight:800;color:#4c2a85">Retirar '+_r(Math.ceil(p.falta-0.001))+(p.venda>0?'':' + 21% da venda de hoje')+'</div>')+
-      '<div style="font-size:14px;color:#444;margin-top:4px">'+(p.venda>0 ? 'Venda de hoje: <b>'+_r(p.venda)+'</b><br>Shopping 15% <b>'+_r(p.parte)+'</b> + imposto 6% <b>'+_r(p.imp)+'</b>' : 'A venda de hoje ainda não foi lançada.<br>Shopping 15% + imposto 6%')+' + ar-condicionado do dia <b>'+_r(p.ar)+'</b>'+(p.falta>p.dia+1?' + <b>'+_r(p.falta-p.dia)+'</b> de dias anteriores':'')+'</div>'+
-      (p.venda>0 ? '<div style="font-size:14px;color:#15803d;margin-top:2px">Sobra <b>'+_r(Math.max(0,p.venda-Math.max(p.dia,p.falta)))+'</b> para os colaboradores e as contas do mês</div>' : '')+
+        : '<div style="font-size:28px;font-weight:800;color:#4c2a85">Retirar '+_r(p.falta)+(p.venda>0?'':' + 21% da venda de hoje')+'</div>')+
+      '<div style="font-size:14px;color:#444;margin-top:4px">'+(p.venda>0 ? 'Venda de hoje: <b>'+_r(p.venda)+'</b><br>Shopping 15% <b>'+_r(p.parte)+'</b> + imposto 6% <b>'+_r(p.imp)+'</b>' : 'A venda de hoje ainda não foi lançada.<br>Shopping 15% + imposto 6%')+' + ar-condicionado do dia <b>'+_r(p.ar)+'</b>'+(p.falta>p.dia+0.01?' + <b>'+_r(p.falta-p.dia)+'</b> de dias anteriores':'')+'</div>'+
+      (p.venda>0 ? '<div style="font-size:14px;color:#15803d;margin-top:2px">Sobra <b>'+_r(Math.max(0,p.venda-Math.max(p.dia,_cent(p.falta+p.tirouHoje))))+'</b> para os colaboradores e as contas do mês</div>' : '')+
       '</div>'+
       '<div style="text-align:right"><div style="font-size:12px;color:#6b6280">Guardado até agora</div><div style="font-size:20px;font-weight:800">'+_r(p.guardado)+'</div>'+
       '<div style="font-size:12px;color:#6b6280;margin-top:4px">'+'Contas de '+MES[+p.prox.slice(5,7)-1]+' até agora: <b>'+_r(p.precisa)+'</b></div></div></div>';
     x+= window._rtAberto ? '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><label for="rtV" style="font-size:13px">Quanto você separou? R$</label><input id="rtV" inputmode="decimal" value="'+_e(window._rtVal)+'" oninput="window._rtVal=this.value" onkeydown="if(event.key===\'Enter\')_rtSalvar()" style="width:120px"><button class="btn bp" onclick="_rtSalvar()">Confirmar</button><button class="btn bg" onclick="window._rtAberto=false;renderPage()">Cancelar</button></div>'
-      : '<div style="margin-top:10px"><button class="btn bp" onclick="window._rtAberto=true;window._rtVal=\''+(p.falta>0?Math.ceil(p.falta-0.001):'')+'\';renderPage();setTimeout(function(){var i=document.getElementById(\'rtV\');if(i){i.focus();i.select();}},50)">Já separei</button>'+(window._rtAv?' <span style="font-size:12px;color:#6b6280;margin-left:8px">📲 O Keyo avisa '+_e(window._rtAv.nome)+' no fechamento do caixa</span>':'')+'</div>';
+      : '<div style="margin-top:10px"><button class="btn bp" onclick="window._rtAberto=true;window._rtVal=\''+(p.falta>0?p.falta.toFixed(2).replace('.',','):'')+'\';renderPage();setTimeout(function(){var i=document.getElementById(\'rtV\');if(i){i.focus();i.select();}},50)">Já separei</button>'+(window._rtAv?' <span style="font-size:12px;color:#6b6280;margin-left:8px">📲 O Keyo avisa '+_e(window._rtAv.nome)+' no fechamento do caixa</span>':'')+'</div>';
     var rs=window._RT.filter(function(r){ return !r.excluido; }).sort(function(a,b){ return String(b.criadoEm).localeCompare(String(a.criadoEm)); }).slice(0,5);
     if (rs.length) x+='<details style="margin-top:8px"><summary style="font-size:12px;font-weight:700;color:#6b6280;cursor:pointer">Últimas retiradas</summary>'+rs.map(function(r){ return '<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>'+_dm(r.data)+' · '+fM(_n(r.valor))+'</span><a href="javascript:void(0)" onclick="if(confirm(\'Desfazer esta retirada?\'))_rtDesfazer(\''+_e(r.id)+'\')" style="color:#b91c1c">desfazer</a></div>'; }).join('')+'</details>';
     return ini+x+'</div>';

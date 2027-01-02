@@ -28891,7 +28891,7 @@ function runFinancialTests() {
   function _vgNum(v){ return v>=1000 ? (v/1000).toFixed(v>=10000?0:1).replace('.',',') : String(Math.round(v)); }
   window._vgTip = function(ev, id, i){
     var d = (window._vgDados||{})[id], t = document.getElementById(id+'t'); if (!d || !t) return;
-    var h = '<div style="font-weight:700">'+_e(d.rot[i])+'</div>';
+    var h = d.html ? '' : '<div style="font-weight:700">'+_e(d.rot[i])+'</div>';
     if (d.html) h = d.html[i];
     else if (i >= d.ate) h += (d.metas[i] ? 'Meta: '+_moeda(d.metas[i]) : 'Sem dados')+'<br><span style="color:#6b6280">ainda não começou</span>';
     else h += 'Faturamento: '+_moeda(d.fat[i])+(d.ev && d.ev[i]>0 ? '<br>&nbsp;· Jogos: '+_moeda(d.fat[i]-d.ev[i])+'<br>&nbsp;· Eventos: '+_moeda(d.ev[i]) : '')+'<br>Jogadores: '+d.jog[i]+(d.qtd[i]!=null?'<br>Nº de jogos: '+d.qtd[i]:'')+(d.metas[i] ? '<br>Meta: '+_moeda(d.metas[i])+' ('+(d.fat[i]/d.metas[i]*100).toFixed(0)+'%)' : '');

@@ -27284,6 +27284,21 @@ function runFinancialTests() {
       '<div class="pb">'+aviso+top+corpo+'</div>';
   }
 
+  // [v161 — 01/01/2027] Taxa da maquininha do Sicredi, medida no extrato de 16 a 23/12/2026 (vendido x caiu na conta): débito 1,6%; crédito 5,3%, já com a antecipação; Pix e dinheiro sem taxa.
+  // Vale para vendas a partir de 01/01/2027. Mudou a taxa? Trocar só aqui. O shopping (15%) e o imposto (6%) continuam sobre a venda cheia. Ponto de retorno: 62d2ff7.
+  var TAXA_CARTAO = {cartao_debito:0.016, cartao_credito:0.053};
+  function _taxaCartao(v){
+    if (String(v.data||'')<'2027-01-01') return 0;
+    var f=_somaPorForma([v]), t=0; Object.keys(f).forEach(function(k){ t += f[k]*(TAXA_CARTAO[k]||0); });
+    return Math.round(t*100)/100;
+  }
+  window._fxTaxaCartao = _taxaCartao;
+  function _somaTaxa(vendas){ return Math.round(vendas.reduce(function(t,v){ return t+_taxaCartao(v); },0)*100)/100; }
+  function _fxBoxEntra(rot, bruto, taxa, extra){
+    return '<div class="fx-box fx-e"><div class="l">↑ '+(taxa>0?'ENTRA NA CONTA':rot)+'</div><div class="v">'+fM(bruto-taxa)+'</div>'+
+      (taxa>0?'<div style="font-size:12px;margin-top:4px">Vendeu <b>'+fM(bruto)+'</b> − taxa do cartão <b>'+fM(taxa)+'</b></div>':'')+(extra?'<div style="font-size:11px;margin-top:4px">'+extra+'</div>':'')+'</div>';
+  }
+
   // [v157] Dinheiro guardado (shopping e imposto do mês seguinte): só Salvador Norte, a partir de 01/01/2027. Regra em window._rtReserva.
   function _fxGuardado(unid, m){
     if ((unid && String(unid)!=='2') || m<'2027-01' || typeof window._rtReserva!=='function') return null;
@@ -27304,14 +27319,14 @@ function runFinancialTests() {
     var saidas = _fxSaidas(unid, function(x){ return x===d; }).sort(function(a,b){ return String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')); });
     var tE = vendas.reduce(function(s,v){ return s+_valVenda(v); },0);
     var tS = saidas.reduce(function(s,x){ return s+_num(x.valor); },0);
-    var saldo = tE - tS;
+    var tx = _somaTaxa(vendas), saldo = tE - tx - tS;
     var _gd = _fxGuardado(unid, d.slice(0,7)), res = _gd && _gd[d];
     var formas = _somaPorForma(vendas);
-    var formasHtml = Object.keys(formas).filter(function(k){return formas[k]>0;}).map(function(k){ return '<span style="margin-right:12px">'+san(NOME_METODO[k]||k)+': <b>'+fM(formas[k])+'</b></span>'; }).join('');
+    var formasHtml = Object.keys(formas).filter(function(k){return formas[k]>0;}).map(function(k){ return '<span style="margin-right:12px">'+san(NOME_METODO[k]||k)+': <b>'+fM(formas[k])+'</b>'+(tx>0&&TAXA_CARTAO[k]?' (recebe '+fM(formas[k]*(1-TAXA_CARTAO[k]))+')':'')+'</span>'; }).join('');
     var p = d.split('-');
     return '<div style="font-size:15px;font-weight:700;margin-bottom:12px">'+_fmtDiaSemana(d)+', '+p[2]+'/'+p[1]+'/'+p[0]+(unid?' — '+san(_nomeUnid(unid)):'')+'</div>'+
       '<div class="fx-big">'+
-        '<div class="fx-box fx-e"><div class="l">↑ ENTRADAS (vendas)</div><div class="v">'+fM(tE)+'</div><div style="font-size:11px;margin-top:4px">'+vendas.length+' venda(s)</div></div>'+
+        _fxBoxEntra('ENTRADAS (vendas)', tE, tx, vendas.length+' venda(s)')+
         '<div class="fx-box fx-s"><div class="l">↓ SAÍDAS</div><div class="v">'+fM(tS)+'</div><div style="font-size:11px;margin-top:4px">'+saidas.length+' lançamento(s)</div></div>'+
         '<div class="fx-box fx-r"><div class="l">= SALDO DO DIA</div><div class="v '+(saldo<0?'fx-neg':'')+'">'+fM(saldo)+'</div></div>'+
       '</div>'+
@@ -27334,9 +27349,10 @@ function runFinancialTests() {
     var vendas = _fxEntradas(unid, function(x){ return x.slice(0,7)===m; });
     var saidas = _fxSaidas(unid, function(x){ return x.slice(0,7)===m; });
     var porDiaE = {}, porDiaS = {};
-    vendas.forEach(function(v){ porDiaE[v.data]=(porDiaE[v.data]||0)+_valVenda(v); });
+    vendas.forEach(function(v){ porDiaE[v.data]=(porDiaE[v.data]||0)+_valVenda(v)-_taxaCartao(v); });
     saidas.forEach(function(s){ porDiaS[s.data]=(porDiaS[s.data]||0)+_num(s.valor); });
     var acum = 0, tE = 0, tS = 0, linhas = '';
+    var tx = _somaTaxa(vendas);
     var gd = _fxGuardado(unid, m), tG = 0, tU = 0, tF = 0;
     dias.forEach(function(d){
       if (d > hj && !porDiaE[d] && !porDiaS[d]) return;     // não mostra dias futuros vazios
@@ -27354,13 +27370,13 @@ function runFinancialTests() {
     var catHtml = Object.keys(cats).sort(function(a,b){return cats[b]-cats[a];}).map(function(c){ return '<div class="fx-it"><div class="d"><b>'+san(c)+'</b></div><div class="fx-neg" style="font-weight:700">− '+fM(cats[c])+'</div></div>'; }).join('');
     return '<div style="font-size:15px;font-weight:700;margin-bottom:12px">'+_mesNome(m)+(unid?' — '+san(_nomeUnid(unid)):'')+'</div>'+
       '<div class="fx-big">'+
-        '<div class="fx-box fx-e"><div class="l">↑ ENTRADAS DO MÊS</div><div class="v">'+fM(tE)+'</div></div>'+
+        _fxBoxEntra('ENTRADAS DO MÊS', tE+tx, tx, '')+
         '<div class="fx-box fx-s"><div class="l">↓ SAÍDAS DO MÊS</div><div class="v">'+fM(tS)+'</div></div>'+
         '<div class="fx-box fx-r"><div class="l">= SALDO DO MÊS</div><div class="v '+(tE-tS<0?'fx-neg':'')+'">'+fM(tE-tS)+'</div></div>'+
       '</div>'+
       (gd && m<=hj.slice(0,7) ? _fxCaixas(m, tG, tU, acum, tF, 'Para os colaboradores e as contas do mês') : '')+
       '<div class="card"><div class="ct">Dia a dia <span style="font-weight:400;font-size:11px;color:var(--text3)">(clique num dia para ver e lançar saídas)</span></div>'+
-        '<div style="overflow-x:auto"><table class="fx-tb"><thead><tr><th>Dia</th><th>Entradas</th><th>Saídas</th>'+(gd?'<th>🔒 Guardar</th><th>Livre no dia</th><th>Livre no mês</th>':'<th>Saldo do dia</th><th>Acumulado</th>')+'</tr></thead><tbody>'+
+        '<div style="overflow-x:auto"><table class="fx-tb"><thead><tr><th>Dia</th><th>'+(tx>0?'Entra na conta':'Entradas')+'</th><th>Saídas</th>'+(gd?'<th>🔒 Guardar</th><th>Livre no dia</th><th>Livre no mês</th>':'<th>Saldo do dia</th><th>Acumulado</th>')+'</tr></thead><tbody>'+
         (linhas||'<tr><td colspan="6" style="text-align:center;color:var(--text3)">Sem movimento neste mês.</td></tr>')+
         (linhas?'<tr class="tot"><td>Total</td><td class="fx-pos">'+fM(tE)+'</td><td class="fx-neg">− '+fM(tS)+'</td>'+(gd?'<td style="color:#4c2a85">'+fM(tG)+'</td>':'')+'<td></td><td>'+fM(acum)+'</td></tr>':'')+
         '</tbody></table></div></div>'+
@@ -29102,7 +29118,7 @@ function runFinancialTests() {
       .filter(function(x){ return x.d>=INI; }).sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:a.o-b.o; }).forEach(function(x){ g=Math.max(0,g+x.v); });
     var vh=_loja(vendas,hj,hj), jog=vendas.reduce(function(t,v){ return (String(v.data||'').slice(0,10)===hj && String(v.unidadeId)===UNID && v.tipo!=='evento' && !/^cancelad/.test(v.status||'')) ? t+_n(v.qtdJogadores) : t; },0);
     var m=hj.slice(0,7), ar=_arDia(hj), parte=_cent(vh*PCT), imp=_cent(vh*IMP), vm=_loja(vendas,m+'-01',hj);
-    return {prox:_mais(m+'-28',5).slice(0,7), venda:vh, jogadores:jog, parte:parte, imp:imp, ar:ar, dia:_cent(parte+imp+ar), falta:Math.max(0,_cent(alvo-tirou)), tirouHoje:_cent(rs.filter(function(r){ return r.data===hj; }).reduce(function(t,r){ return t+_n(r.valor); },0)), guardado:_cent(g), precisa:_cent(Math.max(MINIMO,vm*PCT)+AR+vm*IMP)};
+    return {prox:_mais(m+'-28',5).slice(0,7), venda:vh, jogadores:jog, parte:parte, imp:imp, ar:ar, dia:_cent(parte+imp+ar), taxa:_cent(vendas.reduce(function(t,v){ return _loja([v],hj,hj)>0 && window._fxTaxaCartao ? t+window._fxTaxaCartao(v) : t; },0)), falta:Math.max(0,_cent(alvo-tirou)), tirouHoje:_cent(rs.filter(function(r){ return r.data===hj; }).reduce(function(t,r){ return t+_n(r.valor); },0)), guardado:_cent(g), precisa:_cent(Math.max(MINIMO,vm*PCT)+AR+vm*IMP)};
   }
   window._rtPlano=plano;
   // [v157] Reserva dia a dia para o Fluxo de Caixa. g = guardar no dia; u = pago com o dinheiro guardado (shopping e DAS, a partir de fev/2027); ok = já separado.
@@ -29150,7 +29166,7 @@ function runFinancialTests() {
       (p.falta<=0 ? '<div style="font-size:24px;font-weight:800;color:#15803d">Hoje já está separado</div>'
         : '<div style="font-size:28px;font-weight:800;color:#4c2a85">Retirar '+_r(p.falta)+(p.venda>0?'':' + 21% da venda de hoje')+'</div>')+
       '<div style="font-size:14px;color:#444;margin-top:4px">'+(p.venda>0 ? 'Venda de hoje: <b>'+_r(p.venda)+'</b><br>Shopping 15% <b>'+_r(p.parte)+'</b> + imposto 6% <b>'+_r(p.imp)+'</b>' : 'A venda de hoje ainda não foi lançada.<br>Shopping 15% + imposto 6%')+' + ar-condicionado do dia <b>'+_r(p.ar)+'</b>'+(p.falta>p.dia+0.01?' + <b>'+_r(p.falta-p.dia)+'</b> de dias anteriores':'')+'</div>'+
-      (p.venda>0 ? '<div style="font-size:14px;color:#15803d;margin-top:2px">Sobra <b>'+_r(Math.max(0,p.venda-Math.max(p.dia,_cent(p.falta+p.tirouHoje))))+'</b> para os colaboradores e as contas do mês</div>' : '')+
+      (p.venda>0 ? '<div style="font-size:14px;color:#15803d;margin-top:2px">Sobra <b>'+_r(Math.max(0,p.venda-p.taxa-Math.max(p.dia,_cent(p.falta+p.tirouHoje))))+'</b> para os colaboradores e as contas do mês'+(p.taxa>0?' <span style="color:#6b6280">(já sem a taxa do cartão, '+_r(p.taxa)+')</span>':'')+'</div>' : '')+
       '</div>'+
       '<div style="text-align:right"><div style="font-size:12px;color:#6b6280">Guardado até agora</div><div style="font-size:20px;font-weight:800">'+_r(p.guardado)+'</div>'+
       '<div style="font-size:12px;color:#6b6280;margin-top:4px">'+'Contas de '+MES[+p.prox.slice(5,7)-1]+' até agora: <b>'+_r(p.precisa)+'</b></div></div></div>';

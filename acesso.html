@@ -476,7 +476,50 @@ function pgEnviar(resposta){
 }
 // ═══ fim [v107/v109] ═══
 
-if(PG){pgCarregar();}else{carregar();}
+// ═══ [v159] RETIRADA DO DIA POR LINK — 01/01/2027 ═══
+// Aberta com acesso.html?rt=<código>, enviado pelo Keyo para a Tatiana no fechamento do caixa. Mesmo visual do recibo dos colaboradores.
+// Sem senha: o código do link é único e secreto. Confirmar registra o valor em "Já separei" no ERP. Reverter: remover este trecho.
+var RT=null, KEY_RT='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV0aXZhY3pmdXVhenNweWNoZHh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3NjI2OTMsImV4cCI6MjA5NTMzODY5M30.fKq1xIBNtxgv8bhynC4CzxI4LOPdN_mSHIR_t1pEohs';
+try{var rtT=(new URLSearchParams(location.search).get('rt')||'').trim();if(/^[a-f0-9]{40}$/.test(rtT))RT=rtT;else if(rtT)RT='x';}catch(e){}
+function rtChamar(nome,args){
+  args.p_token=RT;var ctl=('AbortController' in window)?new AbortController():null;var t=setTimeout(function(){if(ctl)ctl.abort();},20000);
+  return fetch('https://utivaczfuuazspychdxt.supabase.co/rest/v1/rpc/'+nome,{method:'POST',headers:{'apikey':KEY_RT,'Authorization':'Bearer '+KEY_RT,'Content-Type':'application/json'},body:JSON.stringify(args),signal:ctl?ctl.signal:undefined,cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).finally(function(){clearTimeout(t);});
+}
+function rtAviso(a,b,bt){pgAviso(a,b,bt);if(bt)document.getElementById('bTentar').onclick=rtCarregar;}
+function rtCarregar(){
+  document.body.className='pg';document.title='Retirada do dia — Exit Games';
+  var mk=document.querySelector('.top .mk');if(mk)mk.textContent='RETIRADA DO DIA';
+  var ft=document.querySelector('.ft');if(ft)ft.style.display='none';
+  app.innerHTML='<div class="load" style="padding-bottom:40px">Carregando…</div>';
+  rtChamar('retirada_link_ver',{}).then(function(j){
+    if(!j||!j.ok){rtAviso('Link inválido','Este link não vale mais. Use o link da última mensagem do Keyo.',false);return;}
+    rtTela(j,'');
+  }).catch(function(){rtAviso('Não foi possível carregar','Confira a internet e tente de novo.',true);});
+}
+function rtTela(j,erro){
+  ocupado=false;
+  var h='<div class="rct">'+(j.confirmadoEm?'Retirada confirmada':'Retirada do dia')+'</div><div class="rcs">Fechamento de '+esc(fData(j.dia))+'</div><div class="rcr"></div>';
+  if(j.venda!=null)h+='<div class="rcl"><span>Vendas da loja</span><b>'+brl(j.venda)+'</b></div>';
+  (j.itens||[]).forEach(function(i){h+='<div class="rcl"><span style="flex-shrink:1">'+esc(i.l)+'</span><b style="white-space:nowrap">'+brl(i.v)+'</b></div>';});
+  h+='<div class="rcv"><div class="l">Total para o Nubank</div><div class="v">'+brl(j.valor)+'</div></div>';
+  if(j.confirmadoEm){
+    h+='<div class="rcst"><div class="ck">✓</div><div>Envio confirmado por '+esc(j.nome)+'<br>em '+esc(dataHora(j.confirmadoEm))+'</div></div><div class="assn np">Pode fechar esta página.</div>';
+    app.innerHTML=h+pgRodape();return;
+  }
+  h+='<div class="np" style="margin-top:16px"><div class="msg'+(erro?' err':'')+'">'+esc(erro)+'</div><button class="btn" id="rtOk">Já enviei para o Nubank</button><div class="assn">Toque só depois de enviar o dinheiro.</div></div>';
+  app.innerHTML=h+pgRodape();
+  document.getElementById('rtOk').onclick=function(){
+    if(ocupado)return;ocupado=true;this.disabled=true;this.textContent='Registrando…';
+    rtChamar('retirada_link_confirmar',{p_ua:String(navigator.userAgent||'').slice(0,200)}).then(function(r){
+      if(!r||!r.ok){ocupado=false;rtAviso('Link inválido','Este link não vale mais. Use o link da última mensagem do Keyo.',false);return;}
+      rtTela(r,'');try{window.scrollTo(0,0);}catch(e){}
+    }).catch(function(){rtTela(j,'Não foi possível registrar. Confira a internet e tente de novo.');});
+  };
+}
+// ═══ fim [v159] ═══
+
+if(RT){rtCarregar();}else if(PG){pgCarregar();}else{carregar();}
 })();
 </script>
 </body>

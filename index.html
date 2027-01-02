@@ -28852,6 +28852,7 @@ function runFinancialTests() {
   // ── [v162 — 01/01/2027] DIA A DIA COM OS DOIS ANOS SOBREPOSTOS (pedido do Tiago): ano anterior em roxo atrás, ano atual em amarelo na frente.
   // Só a loja (evento fica fora da coluna e aparece na dica). Mês de 2026 importado (jan a jun) tem o total real, mas a divisão por dia é estimada: a tela avisa.
   // Ponto de retorno: 4bda41f.
+  // [v164 — 01/01/2027] % de diferença em cima de cada dia e acumulado do mês (pedido do Tiago). Cinza = dia estimado na importação ou dia em andamento. No celular, a % aparece ao tocar. Ponto de retorno: cef19fa.
   function _diaADia(vendas, mes, anoIni, hj){
     var am = +mes.slice(0,4), A = (am===anoIni||am===anoIni+1) ? anoIni+1 : am, B = A-1, mm = mes.slice(5,7), nm = MESES_L[+mm-1], n = Math.max(_diasMes(A+'-'+mm).length, _diasMes(B+'-'+mm).length);
     function ler(ano){ var o = {}, est = 0, tot = 0, pre = ano+'-'+mm;
@@ -28863,29 +28864,35 @@ function runFinancialTests() {
     if (!a.n && !b.n) return '<div class="empty">Nenhuma venda da loja em '+nm+' de '+B+' nem de '+A+'.</div>';
     var fB=[], fA=[], max=1; for (var i=1;i<=n;i++){ var k=String(i).padStart(2,'0'); fB.push(b.o[k]||{fat:0,ev:0,jog:0,qtd:0}); fA.push(a.o[k]||{fat:0,ev:0,jog:0,qtd:0}); max=Math.max(max, fB[i-1].fat, fA[i-1].fat); }
     var p10=Math.pow(10,Math.floor(Math.log10(max))), q=max/p10; max=(q<=1?1:q<=2?2:q<=4?4:q<=6?6:q<=8?8:10)*p10;
-    var W=760, H=270, mL=58, mT=24, mB=34, pw=W-mL-8, ph=H-mT-mB, bw=pw/n, g='', id='vg'+(window._vgSeq=(window._vgSeq||0)+1), dicas=[];
+    var W=760, H=284, mL=58, mT=38, mB=34, pw=W-mL-8, ph=H-mT-mB, bw=pw/n, g='', id='vg'+(window._vgSeq=(window._vgSeq||0)+1), dicas=[];
     for (var z=0;z<=4;z++){ var y=mT+ph-ph*z/4; g+='<line x1="'+mL+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="#e8e4f0"/><text x="'+(mL-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="#6b6280">'+_moedaK(max*z/4)+'</text>'; }
     function linha(y, x, k){ var d=y.ano+'-'+mm+'-'+k, sem=+k<=_diasMes(y.ano+'-'+mm).length ? SEM[_diaSem(d)] : ''; if (!sem) return '<b>'+y.ano+'</b>: não tem dia '+k;
       return '<b>'+y.ano+'</b> ('+sem.toLowerCase()+'): '+(d>hj?'ainda não chegou':_moeda(x.fat)+' · '+x.jog+' jogadores'+(d===hj?' (até agora)':''))+(x.ev>0?'<br>&nbsp;· Evento, fora da coluna: '+_moeda(x.ev):''); }
+    var cinza = a.est || b.est || (mm==='07' && (A===2026 || B===2026));   // julho/2026 tem parte ajustada
+    var pc = function(x, y){ var p=Math.round((x-y)/y*100); return (p>0?'+':p<0?'−':'')+Math.min(999,Math.abs(p))+'%'; };
     for (var j=0;j<n;j++){ var kk=String(j+1).padStart(2,'0'), x0=mL+bw*j, hb=ph*fB[j].fat/max, ha=ph*fA[j].fat/max, dA=A+'-'+mm+'-'+kk, df=fA[j].fat-fB[j].fat;
       if (fB[j].fat>0) g+='<rect x="'+(x0+bw*.1).toFixed(1)+'" y="'+(mT+ph-hb).toFixed(1)+'" width="'+(bw*.8).toFixed(1)+'" height="'+hb.toFixed(1)+'" rx="2" fill="'+COR_A1+'" fill-opacity=".75"/>';
       if (fA[j].fat>0) g+='<rect x="'+(x0+bw*.27).toFixed(1)+'" y="'+(mT+ph-ha).toFixed(1)+'" width="'+(bw*.46).toFixed(1)+'" height="'+ha.toFixed(1)+'" rx="2" fill="'+COR_A2+'" stroke="#fff" stroke-width="1"/>';
       var melhor=function(y,f,h,cor){ if (y.n>1 && y.mais===kk) g+='<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(mT+ph-h-5).toFixed(1)+'" text-anchor="middle" font-size="9.5" font-weight="800" style="paint-order:stroke;stroke:#fff;stroke-width:3px" fill="'+cor+'">▲ '+_vgNum(f)+'</text>'; };
       melhor(b,fB[j].fat,hb,COR_FAT); melhor(a,fA[j].fat,ha,'#9a6b00');
+      var temPc = dA<=hj && fA[j].fat>0 && fB[j].fat>0, topo = Math.max(hb+((b.n>1&&b.mais===kk)?13:0), ha+((a.n>1&&a.mais===kk)?13:0));
+      if (temPc) g+='<text class="vgp" x="'+(x0+bw/2).toFixed(1)+'" y="'+(mT+ph-topo-5).toFixed(1)+'" text-anchor="middle" font-size="8.5" font-weight="700" style="paint-order:stroke;stroke:#fff;stroke-width:3px" fill="'+(cinza||dA===hj?'#6b6280':df>=0?'#15803d':'#b91c1c')+'">'+pc(fA[j].fat,fB[j].fat)+'</text>';
       g+='<text x="'+(x0+bw/2).toFixed(1)+'" y="'+(H-mB+15)+'" text-anchor="middle" font-size="10" fill="#555">'+(j+1)+'</text>';
-      dicas.push('<div style="font-weight:700">Dia '+kk+'/'+mm+'</div>'+linha(a,fA[j],kk)+'<br>'+linha(b,fB[j],kk)+(dA<hj && (fA[j].fat||fB[j].fat) ? '<br><b style="color:'+(df>=0?'#15803d':'#b91c1c')+'">'+(df>=0?'Vendeu a mais: ':'Vendeu a menos: ')+_moeda(Math.abs(df))+'</b>' : '')); }
+      dicas.push('<div style="font-weight:700">Dia '+kk+'/'+mm+'</div>'+linha(a,fA[j],kk)+'<br>'+linha(b,fB[j],kk)+((dA<hj && (fA[j].fat||fB[j].fat)) || temPc ? '<br><b style="color:'+(df>=0?'#15803d':'#b91c1c')+'">'+(df>=0?'Vendeu a mais: ':'Vendeu a menos: ')+_moeda(Math.abs(df))+(temPc?' ('+(cinza?'≈ ':'')+pc(fA[j].fat,fB[j].fat)+')':'')+(dA===hj?' até agora':'')+'</b>' : '')); }
     for (var t=0;t<n;t++) g+='<rect class="vgh" x="'+(mL+bw*t).toFixed(1)+'" y="'+mT+'" width="'+bw.toFixed(1)+'" height="'+(H-mT-6)+'" onmousemove="window._vgTip(event,\''+id+'\','+t+')" onmouseleave="window._vgOut(\''+id+'\')" onclick="window._vgTip(event,\''+id+'\','+t+')"/>';
     (window._vgDados=window._vgDados||{})[id]={html:dicas};
     var ganhou=0, comp=0; fA.forEach(function(x,w){ var d=A+'-'+mm+'-'+String(w+1).padStart(2,'0'); if (d<hj && (x.fat||fB[w].fat)) { comp++; if (x.fat>fB[w].fat) ganhou++; } });
+    var and = temA && hj.slice(0,7)===A+'-'+mm, acA=0, acB=0; fA.forEach(function(x,w){ if (!and || w+1<=+hj.slice(8,10)) { acA+=x.fat; acB+=fB[w].fat; } });
+    var acum = temA && acA>0 && acB>0 ? _caixa(and ? 'Mês até o dia '+(+hj.slice(8,10)) : 'Mês inteiro', '<span style="color:'+(and&&cinza?'#6b6280':acA>=acB?'#15803d':'#b91c1c')+'">'+(and&&cinza?'≈ ':'')+pc(acA,acB)+'</span>', _moeda(acA)+' em '+A+' x '+_moeda(acB)+' em '+B+(and&&b.est?' (estimado)':'')) : '';
     var cx=function(y){ var at=function(k){ var d=y.ano+'-'+mm+'-'+k; return k+'/'+mm+', '+SEM[_diaSem(d)].toLowerCase()+(d===hj?' (até agora)':''); };
       return !y.n ? '' : y.n===1 ? _caixa('Único dia com venda em '+y.ano, _moeda(y.o[y.mais].fat), at(y.mais))
         : _caixa('Mais vendeu em '+y.ano, _moeda(y.o[y.mais].fat), at(y.mais)+(y.est?' · estimado':''))+_caixa('Menos vendeu em '+y.ano, _moeda(y.o[y.menos].fat), at(y.menos)+(y.est?' · estimado':'')); };
     var leg=function(c,t){ return '<span><span style="display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;background:'+c+'"></span> '+t+'</span>'; };
     var avs=[b,a].filter(function(y){ return y.est; }).map(function(y){ return y.ano; });
     return (avs.length ? '<div style="font-size:13px;color:#8a5a00;background:#fdf6e3;border:1px solid #ecd9a0;border-radius:8px;padding:8px 12px;margin-bottom:10px">⚠️ O total de '+nm+' de '+avs.join(' e ')+' é real ('+_moeda((b.est?b:a).tot)+'), mas a divisão por dia é <b>estimada</b>. Use o total do mês para comparar.</div>' : '')+
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+cx(a)+cx(b)+(comp?_caixa('Dias em que '+A+' vendeu mais', ganhou+' de '+comp, 'só dias já encerrados'):'')+'</div>'+
-      '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#555;margin-bottom:4px">'+leg(COR_A1,B)+leg(COR_A2,A+(temA?'':' (ainda não começou)'))+'<span>▲ dia que mais vendeu (em R$ mil)</span></div>'+
-      '<div style="overflow-x:auto"><div style="position:relative;min-width:680px"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Venda por dia, '+nm+' de '+A+' sobre '+B+'"><style>.vgh{fill:#7a5bb5;fill-opacity:0}.vgh:hover{fill-opacity:.10}</style>'+g+'</svg><div id="'+id+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div></div>';
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+acum+cx(a)+cx(b)+(comp?_caixa('Dias em que '+A+' vendeu mais', ganhou+' de '+comp, 'só dias já encerrados'):'')+'</div>'+
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#555;margin-bottom:4px">'+leg(COR_A1,B)+leg(COR_A2,A+(temA?'':' (ainda não começou)'))+'<span>▲ dia que mais vendeu (em R$ mil)</span>'+(temA?'<span>% = '+A+' comparado com '+B+(cinza?'. Em cinza: valor aproximado':'')+'</span>':'')+'</div>'+
+      '<div style="overflow-x:auto"><div style="position:relative;min-width:680px"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Venda por dia, '+nm+' de '+A+' sobre '+B+'"><style>.vgh{fill:#7a5bb5;fill-opacity:0}@media(max-width:640px){.vgp{display:none}}.vgh:hover{fill-opacity:.10}</style>'+g+'</svg><div id="'+id+'t" style="position:absolute;display:none;pointer-events:none;z-index:5;background:#fff;border:1px solid '+COR_FAT+';border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:'+COR_FAT+';min-width:150px;box-shadow:0 2px 8px rgba(46,16,101,.15)"></div></div></div>';
   }
 
   function _vgNum(v){ return v>=1000 ? (v/1000).toFixed(v>=10000?0:1).replace('.',',') : String(Math.round(v)); }
